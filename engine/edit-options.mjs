@@ -1,8 +1,8 @@
 import { shapeTypes } from './shapes.mjs'
 // Shared typed options for authored fences and guarded editor mutations.
-export const optionRanges={dx:[-10000,10000],dy:[-10000,10000],width:[1,10000],height:[1,10000],font:[1,400],rotate:[-360,360],stroke_width:[0.1,40],stage:[0,99],layer:[-99,99]}
-const bools=new Set(['bold','italic','underline','strike'])
-const textKeys=new Set(['font','font_family','bold','italic','underline','strike','color','align'])
+export const optionRanges={dx:[-10000,10000],dy:[-10000,10000],width:[1,10000],height:[1,10000],font:[1,400],rotate:[-360,360],stroke_width:[0.1,40],stage:[0,99],layer:[-99,99],wrap_margin:[0,200]}
+const bools=new Set(['bold','italic','underline','strike','wrap'])
+const textKeys=new Set(['font','font_family','bold','italic','underline','strike','color','align','wrap','wrap_margin'])
 const shapeKeys=new Set(['shape','rotate','stroke','stroke_width','fill'])
 export const optionKeys=new Set([...Object.keys(optionRanges),...bools,'font_family','color','align','shape','stroke','fill','crop','position'])
 const textKinds=new Set(['box','caption','ref'])

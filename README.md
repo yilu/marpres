@@ -79,7 +79,7 @@ Shift-click objects, or drag on empty canvas, to select several. **Arrange → A
 | Content area | The slide's main content region |
 | Slide | The complete 1280 × 720 canvas |
 
-**Distribute** needs at least three objects. **Equal gaps** spaces their visible edges evenly; **Equal centres** spaces their centres evenly. Both preserve the first and last objects. Alignment and distribution apply once, and each group action has one undo step.
+**Wrap around** on a text box flows its text tightly around overlapping images and shapes. The theme preview uses the same wrap. **Distribute** needs at least three objects. **Equal gaps** spaces their visible edges evenly; **Equal centres** spaces their centres evenly. Both preserve the first and last objects. Alignment and distribution apply once, and each group action has one undo step.
 
 Figure alignment uses the visible cropped frame. Double-click a figure to drag its crop edges or pan the image inside the crop; Enter applies and Escape cancels. The source image stays intact. **Fit** and **25–200%** zoom change the view; hold Space and drag to pan.
 
@@ -151,6 +151,7 @@ For feature-level browser checks:
 npm run test:gui
 npm run test:arrangement
 npm run test:theme-preview
+npm run test:wrap
 npm run test:presenter
 ```
 

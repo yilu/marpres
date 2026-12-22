@@ -7,6 +7,7 @@ import { createDraftServer } from '../editor/server.mjs'
 
 const dir = await mkdtemp(join(tmpdir(), 'marp-theme-preview-'))
 const file = join(dir, 'preview.md')
+const words = 'Wrapped text flows around the square in the preview exactly as it does on the slide. '.repeat(6).trim()
 const original = `---
 marp: true
 theme: nju-unofficial-v2
@@ -17,6 +18,13 @@ footer: Master footer
 
 ::: box id=first
 First slide body.
+:::
+
+::: shape id=blocker shape=rect dx=260 dy=300 width=160 height=160 fill=#e1efde
+:::
+
+::: box id=wrapped position=absolute dx=120 dy=260 width=700 height=300 font=18 wrap=true wrap_margin=4
+${words}
 :::
 
 ---
@@ -76,8 +84,8 @@ try {
   assert.equal(await frame.locator('.marpit > svg:visible h1').innerText(), 'Preview this slide')
   await frame.locator('img[alt="Remote diagram"]').evaluate(image => image.decode())
   assert.equal(await frame.locator('img[alt="Remote diagram"]').evaluate(image => image.naturalWidth), 80, 'Ordinary remote images remain visible inside the preview')
-  assert.equal(await page.locator('#theme-preview-frame').getAttribute('sandbox'), '', 'Preview uses an opaque-origin scriptless sandbox')
-  assert.equal(await page.locator('#theme-preview-frame').evaluate(element => element.contentDocument === null), true, 'Preview CSS and DOM are isolated from the editor')
+  assert.equal(await page.locator('#theme-preview-frame').getAttribute('sandbox'), 'allow-same-origin', 'Preview frame never runs scripts; only the editor lays out its text')
+  assert.match(await frame.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content'), /default-src 'none'/, 'Preview content cannot load scripts')
   await page.locator('#theme-editor [name="body_size"]').fill('32')
   await page.locator('#theme-editor [name="title_size"]').fill('55')
   await waitPreview()
@@ -129,6 +137,18 @@ try {
   assert.notEqual(await page.locator('#deck [data-edit-id="second"]').evaluate(element => getComputedStyle(element).letterSpacing), '3px')
   await page.selectOption('#theme-preview-slide', '1')
   assert.equal(await frame.locator('.marpit > svg:visible h1').innerText(), 'First slide')
+  await page.waitForFunction(() => document.querySelector('#theme-preview-frame').dataset.wrapReady === 'true')
+  const wrapped = await frame.locator('.marpit > svg:visible [data-edit-id="wrapped"]').evaluate(box => {
+    const square = box.closest('section').querySelector('[data-edit-id="blocker"]').getBoundingClientRect()
+    const segments = [...box.querySelectorAll('span.marpres-wrap-seg')]
+    const text = segments.map(segment => segment.textContent).join(' ').replace(/\s+/g, ' ').trim()
+    const overlaps = segments.map(segment => segment.getBoundingClientRect()).filter(rect => rect.right > square.left && rect.left < square.right && rect.bottom > square.top && rect.top < square.bottom).length
+    return { applied: box.dataset.wrapApplied, segments: segments.length, overlaps, text }
+  })
+  assert.equal(wrapped.applied, 'true', 'The preview lays out wrapped text with the slide’s wrap code')
+  assert.ok(wrapped.segments > 6, `Wrapped text is split into lines around the square: ${wrapped.segments}`)
+  assert.equal(wrapped.overlaps, 0, 'No wrapped line runs over the square in the preview')
+  assert.equal(wrapped.text, words, 'Every word survives wrapping, in order')
   assert.equal(await page.locator('#page-label').textContent(), '2 / 2', 'Choosing another preview slide does not navigate the editor')
   await page.selectOption('#theme-preview-slide', '2')
   await page.click('[data-theme-tab="positions"]')

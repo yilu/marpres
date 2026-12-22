@@ -87,7 +87,7 @@ export default marpitPlugin((md, {baseDir=process.cwd(),onDiagnostic=()=>{}}={})
       if(opts.id && ids.get(opts.id)===1)attrs=` data-edit-id="${esc(opts.id)}" data-edit-kind="${type}" data-edit-options="${esc(JSON.stringify(saved))}" data-source-line="${token.map?.[0]+1}"`
       else if(opts.id) report('duplicate-id',`ID '${opts.id}' occurs more than once; use a unique ID for editing.`,token)
       const editable=!!attrs
-      attrs+=` data-stage="${Math.max(saved.stage??0,inheritedStage)}"${saved.position?` data-position="${saved.position}"`:""}`
+      attrs+=` data-stage="${Math.max(saved.stage??0,inheritedStage)}"${saved.position?` data-position="${saved.position}"`:""}${saved.wrap?` data-wrap="true" data-wrap-margin="${saved.wrap_margin??16}"`:""}`
       return {opts,saved,styles,attrs,editable}
     }
     function renderGroups(input,inheritedStage=0) {

@@ -7,6 +7,8 @@ const titleFields = [
   ['cover_title_size', 'Size (px)', 'size'], ['cover_title_font_family', 'Font family', 'family'], ['cover_title_weight', 'Weight', 'weight']
 ]
 
+import { createWrapLayout } from '/wrap.js'
+
 export function createThemePanel({ getDeck, canMutate, mutate }) {
   const button = document.createElement('button')
   button.id = 'theme-toggle'
@@ -33,7 +35,7 @@ export function createThemePanel({ getDeck, canMutate, mutate }) {
         </div>
         <aside id="theme-preview" aria-label="Live theme preview" hidden>
           <div class="theme-preview-heading"><strong>Live preview</strong><select id="theme-preview-slide" aria-label="Preview slide"></select></div>
-          <div class="theme-preview-stage"><div id="theme-preview-viewport"><iframe id="theme-preview-frame" title="Live slide preview" sandbox="" tabindex="-1"></iframe></div></div>
+          <div class="theme-preview-stage"><div id="theme-preview-viewport"><iframe id="theme-preview-frame" title="Live slide preview" sandbox="allow-same-origin" tabindex="-1"></iframe></div></div>
           <div class="theme-preview-caption"><span id="theme-preview-status" role="status">Current slide</span><span>16:9 · All reveals</span></div>
           <p id="theme-preview-error" role="alert" hidden></p>
           <p class="theme-preview-unsaved">Preview only — your deck changes when you choose Apply.</p>
@@ -47,7 +49,8 @@ export function createThemePanel({ getDeck, canMutate, mutate }) {
   const previewViewport = dialog.querySelector('#theme-preview-viewport'), previewSlide = dialog.querySelector('#theme-preview-slide')
   const previewStatus = dialog.querySelector('#theme-preview-status'), previewError = dialog.querySelector('#theme-preview-error')
   const token = document.querySelector('meta[name="editor-token"]').content
-  let capabilities = {}, baseHash, currentPage = 0, version = 0, timer, pending, lastValid, requestedDesign, applying = false
+  let capabilities = {}, baseHash, currentPage = 0, version = 0, timer, pending, lastValid, requestedDesign, applying = false, paints = 0
+  const previewWrap = createWrapLayout()
   const titleOverrides = new Set()
 
   for (const [key, label] of typeFields) {
@@ -169,7 +172,10 @@ export function createThemePanel({ getDeck, canMutate, mutate }) {
   }
   function paintPreview(rendered) {
     const slide = Math.max(1, Number(previewSlide.value) || 1)
-    // CSS and authored HTML stay inside an opaque-origin, scriptless iframe.
+    paints++
+    delete previewFrame.dataset.wrapReady
+    previewFrame.dataset.slide = String(slide)
+    // CSS and authored HTML stay inside a scriptless iframe; only the editor lays out its wrapped text.
     // Retain all SVG siblings so slide-specific nth-of-type CSS stays correct.
     const css = String(rendered.css ?? '').replace(/</g, '\\3c ')
     const frameCSS = `html,body{margin:0!important;padding:0!important;width:1280px!important;height:720px!important;overflow:hidden!important;background:transparent}.marpit{margin:0!important;padding:0!important;width:1280px!important;height:720px!important}.marpit>svg{display:none!important;width:1280px!important;height:720px!important;margin:0!important;padding:0!important}.marpit>svg:nth-of-type(${slide}){display:block!important}`
@@ -224,6 +230,14 @@ export function createThemePanel({ getDeck, canMutate, mutate }) {
     timer = setTimeout(() => requestPreview(requestVersion), delay)
   }
   new ResizeObserver(fitPreview).observe(previewViewport)
+  previewFrame.addEventListener('load', async () => {
+    const paint = paints, doc = previewFrame.contentDocument
+    if (!doc) return
+    await doc.fonts?.ready
+    if (paint !== paints) return
+    await previewWrap.layoutSlide(doc.querySelectorAll('.marpit > svg')[Number(previewFrame.dataset.slide) - 1])
+    if (paint === paints) previewFrame.dataset.wrapReady = 'true'
+  })
   form.addEventListener('input', event => {
     if (event.target.matches('[data-title-style]')) titleOverrides.add(event.target.name)
     syncTitleInheritance()

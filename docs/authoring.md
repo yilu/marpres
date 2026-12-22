@@ -251,6 +251,8 @@ Free objects leave the main layout flow. Moving a normal panel object keeps its 
 
 Shared geometry options are `dx`, `dy`, `width`, `height`, `stage`, and `layer`, subject to each object kind. Width/height range from 1 to 10000, and offsets from −10000 to 10000. Figures derive height instead. `layer` is an integer from −99 to 99; higher values draw above lower ones within their stacking context. The inspector offers **To front**, **Forward**, **Backward**, and **To back**. Each move is saved to Markdown and is one undo operation.
 
+Check **Wrap around** in **Arrange** (below the layer buttons) on a text box to write `wrap=true` (and optional `wrap_margin` in pixels, 0–200, default `16`). While enabled, the four layer-order buttons are disabled for that text box and its text flows tightly around the visible pixels of overlapping visible images and shapes—including on both sides when an obstacle sits in the middle—regardless of stacking depth.
+
 ### Selecting and ordering layers
 
 Choose **Layers** at the top of the right inspector to see every editable object on the current slide, ordered from front to back. Click a row to select an object even when another object completely covers it. Shift-click (or Cmd/Ctrl-click) rows to add or remove objects from the selection. Up/Down and Home/End navigate the list without moving objects on the canvas; **Format** returns to the selected object's properties.

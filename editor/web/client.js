@@ -4,6 +4,7 @@ import { createThemePanel } from './theme-panel.js'
 import { createNotesPanel } from './notes-panel.js'
 import { createLayersPanel } from './layers.js'
 import { createColourPicker } from './colour-picker.js'
+import { createWrapLayout } from '/wrap.js'
 
 const $ = selector => document.querySelector(selector)
 const ui = {
@@ -23,6 +24,30 @@ const optionsOf = object => JSON.parse(object?.dataset.editOptions ?? '{}')
 const slides = () => [...ui.deck.querySelectorAll('.marpit > svg')]
 const currentSlide = () => slides()[state.page]
 const currentSection = () => currentSlide()?.querySelector('foreignObject > section')
+const textWrap = createWrapLayout()
+let wrapFrame = 0, wrapForced = false, wrappedFor = null
+// Text wrap is costly, and one edit asks for it several times. Lay out again only when the
+// slide, zoom, reveal stage, or an object's position, size or style has changed.
+const wrapInputs = section => [state.scale, state.stage, ...[...section.querySelectorAll('[data-edit-id], .figure-frame, .shape-frame')].map(element => element.getAttribute('style'))].join('|')
+function syncWrap(force = false) {
+  const section = currentSection()
+  if (!section) return
+  const inputs = wrapInputs(section)
+  if (!force && wrappedFor?.section === section && wrappedFor.inputs === inputs) return
+  textWrap.layoutSlide(section)
+  wrappedFor = section.getBoundingClientRect().width >= 1 ? { section, inputs } : null
+}
+function scheduleWrap(force = false) {
+  wrapForced ||= force
+  if (wrapFrame) return
+  wrapFrame = requestAnimationFrame(() => {
+    wrapFrame = 0
+    const forced = wrapForced
+    wrapForced = false
+    syncWrap(forced)
+  })
+}
+document.fonts?.ready?.then(() => scheduleWrap(true))
 const editable = () => !state.presenting && !state.busy && !state.conflict && !state.invalid && !state.cropping && state.selected
 const sourceObject = object => state.deck?.objects?.find(item => item.id === object?.dataset.editId)
 const isText = object => ['box', 'caption', 'ref'].includes(object?.dataset.editKind)
@@ -61,6 +86,27 @@ function insertionPanel() {
 function commonPanel() {
   const panel = owningPanel(state.selection[0])
   return panel && state.selection.every(object => owningPanel(object) === panel) ? panel : null
+}
+
+function syncWrapControls() {
+  const box = $('#wrap-control'), toggle = $('#wrap-around'), field = $('#wrap-margin-field'), input = $('#wrap-margin')
+  if (!box) return
+  const show = state.selection.length > 0 && textSelection()
+  box.hidden = !show
+  if (!show) return
+  const disabled = !canMutate() || !editable()
+  if (!state.busy) {
+    const values = state.selection.map(object => !!optionsOf(object).wrap)
+    commonField(toggle, values)
+    const anyWrapped = values.some(Boolean)
+    field.hidden = !anyWrapped
+    if (anyWrapped) {
+      const margins = state.selection.map(object => optionsOf(object).wrap_margin ?? 16)
+      commonField(input, margins)
+    }
+  }
+  toggle.disabled = disabled
+  input.disabled = disabled
 }
 
 function updateAlignmentControls() {
@@ -160,6 +206,7 @@ function updateControls() {
   }
   for (const element of document.querySelectorAll('#zoom-level, #zoom-fit, #zoom-in, #zoom-out')) element.disabled = state.cropping || !!state.gesture || !!state.nudge
   updateAlignmentControls()
+  syncWrapControls()
   $('#insertion-target').disabled = !canMutate()
   layersPanel.sync()
   colourPicker.sync()
@@ -315,6 +362,7 @@ function showPage(index) {
   refreshNavigatorSelection()
   themePanel.sync(state.page)
   notesPanel.sync()
+  syncWrap()
 }
 
 function refreshStages() {
@@ -334,6 +382,7 @@ function applyStage() {
   for (const object of currentSlide()?.querySelectorAll('[data-stage]') ?? []) object.classList.toggle('stage-hidden', state.stage !== 'all' && Number(object.dataset.stage) > Number(state.stage))
   if (state.selection.some(object => object.closest('.stage-hidden'))) setSelection(state.selection.filter(object => !object.closest('.stage-hidden')))
   updateControls()
+  syncWrap()
   moveable.updateRect()
 }
 
@@ -350,6 +399,7 @@ function fitSlide() {
   moveable.zoom = 1 / state.scale
   moveable.updateRect()
   cropEditor.refresh()
+  scheduleWrap()
 }
 
 function stageRect(element) {
@@ -594,6 +644,7 @@ function preview(patch, object = state.selected) {
     if (object.dataset.editKind === 'figure' && frameOf(object) !== object) frameOf(object).style.width = '100%'
   }
   if (patch.height !== undefined && patch.height !== null) object.style.height = `${patch.height}px`
+  if (currentSection()?.querySelector('[data-wrap="true"]')) scheduleWrap()
 }
 
 async function finishGesture() {
@@ -871,6 +922,18 @@ ui.crop.addEventListener('submit', event => {
 })
 $('#reset-crop').addEventListener('click', () => { if (editable()) save({ crop: null, height: null }) })
 $('#reset-position').addEventListener('click', () => { if (editable()) save({ dx: null, dy: null }) })
+$('#wrap-around').addEventListener('change', event => {
+  if (!editable() || !textSelection()) return
+  const enabled = event.target.checked
+  saveFormatting({ wrap: enabled ? true : null })
+})
+$('#wrap-margin').addEventListener('change', event => {
+  if (!editable() || !textSelection()) return
+  const raw = event.target.value.trim()
+  const value = raw === '' ? null : Math.max(0, Math.min(200, Number(raw)))
+  if (value !== null && !Number.isFinite(value)) return
+  saveFormatting({ wrap_margin: value })
+})
 for (const button of document.querySelectorAll('[data-align]')) button.addEventListener('click', () => alignSelection(button.dataset.align))
 $('#align-target').addEventListener('change', updateAlignmentControls)
 $('#distribution-mode').addEventListener('change', () => {

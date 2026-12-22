@@ -1,8 +1,10 @@
+import { createWrapLayout } from './wrap.mjs'
 // Each view owns an isolated document. Slide CSS cannot restyle the console,
 // and Marp's custom elements retain their own auto-scaling lifecycle.
 export class SlideView {
   constructor(host,deck,{label='Slide preview'}={}) {
     this.host=host
+    this.wrap=createWrapLayout()
     this.viewport=document.createElement('div');this.viewport.className='slide-viewport'
     this.frame=document.createElement('iframe');this.frame.title=label;this.frame.tabIndex=-1
     this.frame.setAttribute('sandbox','allow-scripts allow-same-origin')
@@ -30,7 +32,10 @@ export class SlideView {
     const roots=[...this.frame.contentDocument.querySelectorAll('.marpit>svg[data-marpit-svg]')]
     roots.forEach((root,index)=>{
       root.classList.toggle('presenter-current',index===position.page)
-      if(index===position.page)for(const item of root.querySelectorAll('[data-stage]'))item.classList.toggle('stage-hidden',Number(item.dataset.stage)>position.stage)
+      if(index===position.page){
+        for(const item of root.querySelectorAll('[data-stage]'))item.classList.toggle('stage-hidden',Number(item.dataset.stage)>position.stage)
+        this.wrap.layoutSlide(root)
+      }
     })
     this.viewport.dataset.page=String(position.page);this.viewport.dataset.stage=String(position.stage)
     this.rendered=true

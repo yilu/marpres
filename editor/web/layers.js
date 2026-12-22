@@ -48,9 +48,9 @@ function collectLayers(slide) {
     const css = getComputedStyle(object), parentDisplay = object.parentElement && getComputedStyle(object.parentElement).display
     const zApplies = css.position !== 'static' || /flex|grid/.test(parentDisplay)
     const item = { object, id, key: id ?? object, editable, parent, parentIndex: ordered.indexOf(parent), index,
-      z: zApplies ? Number.parseInt(css.zIndex, 10) || 0 : 0, layer: options.layer,
+      z: zApplies ? Number.parseInt(css.zIndex, 10) || 0 : 0, layer: options.layer, wrap: !!options.wrap,
       kind: editable ? object.dataset.editKind : 'group', stage: Number(object.dataset.stage ?? 0), hidden: !!object.closest('.stage-hidden'),
-      label: editable ? (object.querySelector('img')?.alt || object.textContent || id).replace(/\s+/g, ' ').trim() : 'Group' }
+      label: editable ? (object.querySelector('img')?.alt || object.dataset.wrapText || object.textContent || id).replace(/\s+/g, ' ').trim() : 'Group' }
     if (!groups.has(parent)) groups.set(parent, [])
     groups.get(parent).push(item)
     return item
@@ -167,10 +167,15 @@ export function createLayersPanel({ getSlide, getSelection, canSelect, selectObj
       row.setAttribute('aria-selected', String(selected.has(row.dataset.layerId)))
       row.disabled = !available
     }
+    const wrappedSelected = items.some(item => selected.has(item.id) && item.wrap)
     for (const button of actions) {
+      button.dataset.originalTitle ??= button.title
       let movable = false
-      try { movable = editsFor(groups, selection, button.dataset.layerAction).length > 0 } catch { movable = false }
-      button.disabled = !available || !movable
+      if (!wrappedSelected) {
+        try { movable = editsFor(groups, selection, button.dataset.layerAction).length > 0 } catch { movable = false }
+      }
+      button.disabled = !available || wrappedSelected || !movable
+      button.title = wrappedSelected ? 'Layer order is disabled while Wrap around is on' : button.dataset.originalTitle
     }
     const count = items.filter(item => item.editable).length
     empty.hidden = count > 0

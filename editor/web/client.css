@@ -214,6 +214,12 @@ body:not(.presenting) #deck .deck-heading > h1:hover { outline: 1px dashed #9a83
 .arrange-once { margin-top: 5px !important; }
 .arrange-section .button-row button { flex: 1; }
 .arrange-section .button-row .icon { width: 17px; }
+#deck [data-wrap-applied="true"] { pointer-events: none; }
+#deck [data-wrap-applied="true"] .marpres-wrap-seg { pointer-events: auto; }
+.wrap-control { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; }
+.wrap-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer; }
+.wrap-margin-field { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--muted); }
+.wrap-margin-field input { width: 72px !important; padding: 4px 6px !important; }
 #stage-form .button-row input { flex: 1; min-width: 0; width: 60px; }
 #crop-form details { margin-top: 12px; }
 #crop-form summary { cursor: pointer; color: #92869f; font-size: 10px; margin-bottom: 10px; }
