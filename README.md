@@ -89,11 +89,13 @@ Choose **Layers** in the right inspector to select covered objects from a front-
 
 Click a colour control to choose from the deck's theme colours or 24 fixed swatches. Text, shape outlines, fills and theme settings share the same palette. **More colours…** retains the native custom picker; fills also offer **No fill**. Theme choices remain a preview until **Apply to deck**.
 
-Select several text objects to change their font, size, colour, emphasis or text alignment together. Several shapes share line, fill, width and rotation controls. Fields with different values show **Mixed**; only the property you change is applied to every selected object. Each batch is one undo step, with selection, geometry and text drafts preserved.
+Select an image to add captions in the inspector. A caption stays with its image when the image moves, turns, or changes layer. Drag a caption to snap it to another position around the image.
+
+Select a text box or an image and drag its rotation handle, or type the angle under **Size & position**. Select several text objects to change their font, size, colour, emphasis or text alignment together. Several shapes share line, fill, width and rotation controls. Fields with different values show **Mixed**; only the property you change is applied to every selected object. Each batch is one undo step, with selection, geometry and text drafts preserved.
 
 ### Source, text, and history
 
-The horizontal toolbar formats whole text blocks. The text editor has separate buttons for formatting selected words. Math and Markdown remain in the source. Text drafts survive selection changes; Preview, Present, and PDF export save valid drafts first and stop for unresolved conflicts.
+The horizontal toolbar formats whole text blocks: font, size, line spacing, emphasis, highlight, and alignment. The text editor has separate buttons for formatting selected words, including superscript and subscript. The inspector's **Text format** section sets character spacing, case, paragraph spacing, vertical alignment, margins, and a text-box background. Math and Markdown remain in the source. Text drafts survive selection changes; Preview, Present, and PDF export save valid drafts first and stop for unresolved conflicts.
 
 **Show source** highlights the selected object's Markdown in a read-only pane. Click a source line to select its object, or use **Open in VS Code** to open that file location. Save external Markdown edits, then use **Reload source** when the editor detects the change.
 

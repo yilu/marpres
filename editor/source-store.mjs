@@ -74,7 +74,41 @@ export function validatePatch(patch,kind) {
   catch(error) { throw new SourceError(error.message) }
 }
 
-export function patchSource(source, id, patch) {
+const optionValue = (object, key) => object.options.find(option => option.key === key)?.value
+
+// A linked caption's anchor defaults to centred below its image.
+export function captionsOf(source, figureId, objects = scanEditable(source)) {
+  return objects.filter(object => textKinds.has(object.kind) && optionValue(object, 'caption_for') === figureId)
+    .map(object => ({ ...object, anchor: optionValue(object, 'anchor') ?? 'below-center' }))
+}
+
+export function validateCaptionLinks(source, ids) {
+  const objects = scanEditable(source)
+  for (const id of ids) {
+    const caption = objects.find(object => object.id === id)
+    const target = caption && optionValue(caption, 'caption_for')
+    if (!target) continue
+    if (!caption.contentEditable) throw new SourceError('Only a leaf text box can be a caption.')
+    const figure = objects.find(object => object.id === target)
+    if (!figure || figure.kind !== 'figure') throw new SourceError(`"${target}" is not an image, so "${id}" cannot be its caption.`)
+    if (figure.slide !== caption.slide) throw new SourceError(`A caption must be on the same slide as its image.`)
+    const anchor = optionValue(caption, 'anchor') ?? 'below-center'
+    if (captionsOf(source, target, objects).some(other => other.id !== id && other.anchor === anchor)) throw new SourceError(`Another caption already uses the ${anchor} position on "${target}".`)
+  }
+  return source
+}
+
+export const unlinkCaptionPatch = ({ dx, dy, width } = {}) => ({
+  caption_for: null, anchor: null, caption_width: null, caption_inset: null, caption_rotate: null,
+  position: 'absolute', dx: Number.isFinite(dx) ? dx : 480, dy: Number.isFinite(dy) ? dy : 280, ...(Number.isFinite(width) ? { width } : {})
+})
+
+export function patchSource(source, id, patch, { checkCaptions = true } = {}) {
+  const changed = patchOptions(source, id, patch)
+  return checkCaptions && patch && typeof patch === 'object' && ['caption_for', 'anchor'].some(key => Object.hasOwn(patch, key)) ? validateCaptionLinks(changed, [id]) : changed
+}
+
+function patchOptions(source, id, patch) {
   const object = scanEditable(source).find(item => item.id === id)
   if (!object) throw new SourceError(`Editable object "${id}" not found.`, 'NOT_FOUND', 404)
   const valid = validatePatch(patch,object.kind)
@@ -134,22 +168,36 @@ export function insertShape(source,slide,shape,{id=`shape-${randomUUID().slice(0
   return {source:prefix+(prefix.endsWith(eol+eol)?'':prefix.endsWith(eol)?eol:eol+eol)+block+eol+suffix,id}
 }
 
-export function insertText(source,slide,content='New text',{id=`text-${randomUUID().slice(0,8)}`,panel}={}) {
+export function insertText(source,slide,content='New text',{id,panel,captionFor,anchor='below-center'}={}) {
   if(typeof content!=='string')throw new SourceError('Text content must be a string.')
+  id??=`${captionFor?'caption':'text'}-${randomUUID().slice(0,8)}`
   // Validate content with the same leaf-block rules used by the text editor.
   const checked=replaceContent(`::: box id=check\nOld\n:::\n`,'check',content)
   const safeContent=scanEditable(checked)[0].content
   const map=mapSource(source),target=map.slides[slide-1]
   if(!Number.isInteger(slide)||!target)throw new SourceError('Slide does not exist.')
   if(!/^[A-Za-z][\w-]*$/.test(id)||map.blocks.some(b=>b.id===id))throw new SourceError('Text ID must be unique.')
+  if(captionFor!=null) {
+    const link=validatePatch({caption_for:captionFor,anchor},'caption')
+    // Embedded captions hug their text so a background stays behind the words.
+    const block=`::: caption id=${id} caption_for=${link.caption_for} anchor=${link.anchor} caption_width=${link.anchor.startsWith('embed-')?'hug':'match'}\n${safeContent}\n\n:::\n`
+    return {source:validateCaptionLinks(insertAuthoredBlock(source,slide,block),[id]),id}
+  }
   const position=panel==null?' position=absolute dx=480 dy=280 width=360':''
   const block=`::: box id=${id}${position}\n${safeContent}\n\n:::\n`
   return {source:insertAuthoredBlock(source,slide,block,{panel}),id}
 }
-export function deleteObject(source,id) {
-  const object=scanEditable(source).find(o=>o.id===id)
+export function deleteObject(source,id,{captions,positions={}}={}) {
+  const objects=scanEditable(source),object=objects.find(o=>o.id===id)
   if(!object||!(object.kind==='shape'||object.kind==='figure'||object.contentEditable))throw new SourceError('Only shapes, figures and leaf text objects can be deleted here.')
-  const lines=source.split('\n');lines.splice(object.line,object.endLine-object.line)
+  const linked=object.kind==='figure'?captionsOf(source,id,objects):[]
+  if(linked.length&&!['delete','keep'].includes(captions))throw new SourceError('This image has captions. Choose whether to delete them too or keep them as text boxes.','CAPTIONS')
+  if(linked.length&&captions==='keep') {
+    linked.forEach((caption,index)=>{source=patchOptions(source,caption.id,unlinkCaptionPatch(positions?.[caption.id]??{dx:480,dy:280+index*60}))})
+    return deleteObject(source,id)
+  }
+  const lines=source.split('\n')
+  for(const item of [object,...linked].sort((a,b)=>b.line-a.line))lines.splice(item.line,item.endLine-item.line)
   return lines.join('\n')
 }
 export function deleteShape(source,id) {
@@ -181,9 +229,10 @@ export function patchBatch(source,edits) {
     if(!edit||typeof edit.id!=='string')throw new SourceError('Every edit needs an object ID.')
     if(ids.has(edit.id))throw new SourceError('Duplicate object in batch edit.')
     ids.add(edit.id)
-    source=patchSource(source,edit.id,edit.patch)
+    source=patchSource(source,edit.id,edit.patch,{checkCaptions:false})
   }
-  return source
+  // Check links once, so a batch can swap two captions' anchors.
+  return validateCaptionLinks(source,edits.filter(edit=>edit.patch&&typeof edit.patch==='object'&&['caption_for','anchor'].some(key=>Object.hasOwn(edit.patch,key))).map(edit=>edit.id))
 }
 
 function deckPrefix(source) {
@@ -225,10 +274,16 @@ export function changeSlide(source,action,slide,{title}={}) {
   let selectedSlide=slide
   if(action==='add') {parts.splice(index+1,0,eol+'# '+(title||'New slide')+eol+eol);selectedSlide=slide+1}
   else if(action==='duplicate') {
-    const chunk=parts[index],chunkLines=chunk.split('\n'),blocks=mapSource(chunk).blocks
+    const chunk=parts[index],chunkLines=chunk.split('\n'),blocks=mapSource(chunk).blocks,idMap=new Map()
     for(const b of blocks)if(b.id) {
       const opt=b.options.find(o=>o.key==='id'),value=b.id+'-'+randomUUID().slice(0,6),q=opt.quote||(/\s/.test(value)?'"':'')
+      idMap.set(b.id,value)
       chunkLines[b.line]=chunkLines[b.line].slice(0,opt.start)+opt.prefix+q+value+q+chunkLines[b.line].slice(opt.end)
+    }
+    // Captions in the copy follow the copied image.
+    for(const b of blocks) {
+      const link=optionsIn(chunkLines[b.line]).find(o=>o.key==='caption_for')
+      if(link&&idMap.has(link.value))chunkLines[b.line]=chunkLines[b.line].slice(0,link.start)+link.prefix+link.quote+idMap.get(link.value)+link.quote+chunkLines[b.line].slice(link.end)
     }
     parts.splice(index+1,0,chunkLines.join('\n'));selectedSlide=slide+1
   } else if(action==='delete') {
@@ -309,11 +364,11 @@ export class SourceStore {
   batch({hash,edits}) { return this.mutate(hash,source=>patchBatch(source,edits)) }
   slide({hash,action,slide,title}) { return this.mutate(hash,source=>changeSlide(source,action,slide,{title})) }
   content({hash,id,content}) { return this.mutate(hash,source=>replaceContent(source,id,content)) }
-  insert({hash,slide,shape,kind,content,panel}) {
+  insert({hash,slide,shape,kind,content,panel,caption_for,anchor}) {
     if(kind&&kind!=='box'&&kind!=='shape')return Promise.reject(new SourceError('Unsupported inserted object kind.'))
-    return this.mutate(hash,source=>kind==='box'?insertText(source,slide,content??'New text',{panel}):insertShape(source,slide,shape,{panel}))
+    return this.mutate(hash,source=>kind==='box'?insertText(source,slide,content??(caption_for?'Caption':'New text'),{panel,captionFor:caption_for,anchor}):insertShape(source,slide,shape,{panel}))
   }
-  delete({hash,id}) { return this.mutate(hash,source=>deleteObject(source,id)) }
+  delete({hash,id,captions,positions}) { return this.mutate(hash,source=>deleteObject(source,id,{captions,positions})) }
 
   undo({ hash }) { return this.restore('undo', hash) }
   redo({ hash }) { return this.restore('redo', hash) }

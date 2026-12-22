@@ -8,6 +8,7 @@ Use Node.js 20 or later and an installed Chrome. `CHROME_PATH` selects a non-def
 npm test
 npm run test:browser
 npm run test:gui
+npm run test:text-format
 npm run test:arrangement
 npm run test:theme-preview
 npm run test:titles

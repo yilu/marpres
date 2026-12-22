@@ -185,9 +185,9 @@ For a compact image group, use `pack=center` and an explicit figure width. `_gap
 ## Text, typography, and math
 
 ```markdown
-::: box id=important-note width=480 font=28 font_family="Georgia, serif" bold=true color=#6546a5 align=left
+::: box id=important-note width=480 font=28 font_family="Georgia, serif" bold=true color=#6546a5 align=justify line_height=1.4 space_after=8 valign=center padding=12,16,12,16
 A paragraph with **emphasis**, *italics*, ~~strikethrough~~,
-<u>underlining</u>, and $x^2$.
+<u>underlining</u>, H<sub>2</sub>O, <mark style="background:#fff0b3">highlighted words</mark>, and $x^2$.
 
 $$
 E = mc^2
@@ -203,13 +203,22 @@ $$
 | `font_family` | Comma-separated CSS font family names; quote stacks containing spaces |
 | `bold`, `italic`, `underline`, `strike` | `true` or `false` |
 | `color` | `#rgb` or `#rrggbb` |
-| `align` | `left`, `center`, `right` |
+| `highlight` | `#rgb`, `#rrggbb`, or `none`: background behind the text runs |
+| `align` | `left`, `center`, `right`, `justify` |
+| `letter_spacing` | Character spacing in pixels, -20–100 |
+| `caps` | `none`, `upper`, `lower`, `title`, `small-caps`; changes display only, not the source text |
+| `line_height` | Line spacing as a multiple of the font size, 0.5–5 |
+| `space_before`, `space_after` | Pixels added before and after each paragraph, 0–400 |
+| `valign` | `top`, `center`, `bottom`: text position inside a box with a `height` |
+| `padding` | Inner margins in pixels, 0–200: one value, or `top,right,bottom,left` |
+| `background` | `#rgb` or `#rrggbb`: fill behind the whole text box |
+| `background_opacity` | 0–100, default 100; 0 is fully transparent |
 
 Omit an option to inherit it from the deck or surrounding layout. Omit `height` for natural text height. The GUI displays effective fonts and sizes; changing width or position preserves inherited typography and unpinned height. **Reset style** removes local text-style overrides.
 
 Fonts come from the machine rendering the deck, with normal browser fallback. A family stack names preferences; it does not guarantee that every glyph uses the first face. Math retains its mathematical typesetting.
 
-In the GUI, **Text** creates a text box. Double-click a text object to focus **Edit text**, write Markdown, and choose **Apply text**. Select words in that editor to format only those words. Whole-block formatting is available in the horizontal toolbar. Drafts survive changing selection, navigating slides, and saving geometry or styles.
+In the GUI, **Text** creates a text box. Double-click a text object to focus **Edit text**, write Markdown, and choose **Apply text**. Select words in that editor to format only those words: bold, italic, underline, strikethrough, superscript, subscript, and highlight colour. Whole-block formatting is available in the horizontal toolbar: the font picker lists the deck's theme fonts, recently used fonts, and every font installed on this computer, each shown in its own face; type a name and press Enter to use a font that is not listed. Beside it are font size presets, grow and shrink buttons (Ctrl+Shift+> and Ctrl+Shift+<), line spacing, text and highlight colours, and alignment. Line spacing takes any decimal from 0.5 to 5, as a multiple of the font size: 1.0 puts lines one font size apart, and 2.0 is double. Its menu offers common values, the Up and Down arrows step by 0.1 (0.01 with Shift), and clearing the box returns the text to the deck's spacing. The **Text format** section of the inspector sets text and background colours (with background opacity), character spacing, case, line spacing, paragraph spacing, vertical alignment, and margins. Drafts survive changing selection, navigating slides, and saving geometry or styles.
 
 ## Figures and cropping
 
@@ -229,6 +238,47 @@ Double-click a figure to enter crop mode. Drag a handle to change the visible re
 
 Crop figures require local PNG, JPEG, SVG, GIF, or WebP files. Ordinary Markdown can display remote images, but remote URLs cannot supply measured crop figures. **Image** imports a local file of at most 10 MB into `figures/imported/` beside the deck, using a content-based filename and a relative Markdown reference. Identical images share a stored copy. Deleting the figure or undoing its insertion leaves that asset available for redo. See [image management](assets.md) for folder layout, sharing, and cleanup.
 
+### Image captions
+
+A caption is a text box linked to an image with `caption_for`. A linked caption moves, rotates, and changes layer with its image, and it always draws above it:
+
+```markdown
+::: figure id=harbor position=absolute dx=360 dy=140 width=400
+![Harbor at dawn](figures/harbor.jpg)
+:::
+
+::: caption id=harbor-credit caption_for=harbor anchor=embed-bottom-right background=#000000 background_opacity=50 color=#ffffff
+Photo: R. Lee
+:::
+
+::: caption id=harbor-title caption_for=harbor
+Harbor at dawn
+:::
+```
+
+`anchor` sets where the caption sits. The default is `below-center`.
+
+- **Outside:** `above-left`, `above-center`, `above-right`, `below-left`, `below-center`, `below-right`. These sit `caption_inset` pixels (default 8) beyond the image's visible frame. When the image is rotated, they stay upright and clear its rotated bounding box.
+- **Embedded:** `embed-top-…`, `embed-middle-…`, and `embed-bottom-…`, each `-left`, `-center`, or `-right`. These sit `caption_inset` pixels inside the edge and turn with the image.
+
+`caption_rotate` overrides that turning. With `caption_rotate=true`, an outside caption turns with the image and sits just beyond the matching edge of the turned frame. With `caption_rotate=false`, an embedded caption keeps its corner or edge point on the turned image but its text stays upright. In the editor this is the **Rotate with image** checkbox under the anchor picker.
+
+An image can have several captions, but no two can share an anchor. `caption_width` is `match` (the image's width, the default outside), `hug` (the text's width, the default when embedded), or `fixed` (the caption's `width`, and `height` if set). With `match` or `hug`, the caption's height fits its text and any saved `width` or `height` is ignored; choosing either in the editor removes them. Font sizes do not change when the image is resized.
+
+A caption is still a text box, so its text colour, background, and margins are set the same way as any other text (see [Text, typography, and math](#text-typography-and-math)). An embedded caption has 6 px margins unless you set `padding`, so a background does not touch the words.
+
+A caption appears with its image's stage by default. Give it a later `stage` to reveal it afterwards; an earlier stage is ignored and the build reports a warning. Captions follow the visible crop frame. A link to an image on another slide, or a second caption on a used anchor, is reported, and that text renders as a normal box. In a panel, a `below-center` caption on a flow figure uses the panel's caption track as before; other anchors attach to the image.
+
+In the editor, select an image to see its **Captions** in the inspector:
+
+- **Add caption** offers **New text box**, or any unlinked text box on the slide.
+- **Edit** opens the anchor picker, width, inset, and stage. Changes show on the slide as you make them; **Apply** saves them, and **Cancel** or Escape puts the caption back.
+- **×** unlinks a caption and leaves it as a free text box where it was.
+
+Drag a caption to snap it to the nearest free anchor. Resizing it sets a fixed width. Arrow keys, alignment, and the Layers order act on the image rather than on its captions; in the Layers list, captions are indented under their image. Deleting a captioned image asks each time whether to delete its captions too or keep them as free text boxes.
+
+HTML export writes the image as a `<figure>` with the first caption as its `<figcaption>`; further captions are linked with `aria-describedby`.
+
 ## Layout offsets and free placement
 
 Marpres uses a 1280 × 720 slide canvas. `dx` and `dy` are slide-pixel adjustments, with positive X moving right and positive Y moving down.
@@ -236,8 +286,8 @@ Marpres uses a 1280 × 720 slide canvas. `dx` and `dy` are slide-pixel adjustmen
 | Object | Coordinate meaning |
 | --- | --- |
 | Normal layout object | Offset from its position after automatic layout |
-| Top-level text with `position=absolute` | X/Y from the slide origin |
-| Figure with `position=absolute` | X/Y from the slide origin |
+| Top-level text with `position=absolute` | X/Y of its unrotated frame from the slide origin |
+| Figure with `position=absolute` | X/Y of its unrotated frame from the slide origin |
 | Shape | X/Y of its unrotated frame from the slide origin |
 | Absolute text nested in a positioned box | X/Y relative to that parent box |
 
@@ -249,7 +299,7 @@ A free annotation.
 
 Free objects leave the main layout flow. Moving a normal panel object keeps its panel membership and reserves its original flow space. Large manual offsets can move it outside the panel or slide. After a substantial content change, **Reset layout offsets** returns a layout object to its automatic position. The corresponding action for a free object moves it to its origin.
 
-Shared geometry options are `dx`, `dy`, `width`, `height`, `stage`, and `layer`, subject to each object kind. Width/height range from 1 to 10000, and offsets from −10000 to 10000. Figures derive height instead. `layer` is an integer from −99 to 99; higher values draw above lower ones within their stacking context. The inspector offers **To front**, **Forward**, **Backward**, and **To back**. Each move is saved to Markdown and is one undo operation.
+Shared geometry options are `dx`, `dy`, `width`, `height`, `rotate`, `stage`, and `layer`, subject to each object kind. Width/height range from 1 to 10000, and offsets from −10000 to 10000. Figures derive height instead. `rotate` is clockwise degrees from −360 to 360, about the centre of the unrotated frame. It applies to text boxes, captions, references, figures, and shapes. Select one object and drag its rotation handle, or type the angle. Text and images use **Size & position**; shapes use the shape toolbar. Cropping a turned image edits the upright frame and keeps the angle. `layer` is an integer from −99 to 99; higher values draw above lower ones within their stacking context. The inspector offers **To front**, **Forward**, **Backward**, and **To back**. Each move is saved to Markdown and is one undo operation.
 
 ### Selecting and ordering layers
 
@@ -289,7 +339,7 @@ Distribution needs at least three objects. Choose **Equal gaps** for equal edge-
 :::
 ```
 
-Keep the shape body empty. `rotate` is a clockwise angle in degrees, from −360 to 360, about the shape's centre. `stroke` and `fill` accept hex colours; `fill=none` makes the interior transparent. `stroke_width` ranges from 0.1 to 40. Open lines, connectors, brackets, and braces ignore fill.
+Keep the shape body empty. `rotate` turns the shape about its centre. Text and figures use the same option. `stroke` and `fill` accept hex colours; `fill=none` makes the interior transparent. `stroke_width` ranges from 0.1 to 40. Open lines, connectors, brackets, and braces ignore fill.
 
 The gallery and source use the same shape names:
 
@@ -299,7 +349,7 @@ The gallery and source use the same shape names:
 | Lines and arrows | `line`, `arrow`, `double-arrow`, `elbow-arrow`, `curve-arrow`, `right-arrow`, `left-arrow`, `up-arrow`, `down-arrow`, `left-right-arrow`, `up-down-arrow` |
 | Symbols and callouts | `star`, `heart`, `plus`, `chevron`, `callout`, `cloud`, `left-bracket`, `right-bracket`, `left-brace`, `right-brace` |
 
-Drag, resize, and rotate a selected shape in the GUI. These are independent drawing objects; arrows do not automatically attach to or reroute around other objects.
+Drag, resize, and rotate a selected shape, text box, or image in the GUI. These are independent drawing objects; arrows do not automatically attach to or reroute around other objects.
 
 ## Shared themes and master positions
 
@@ -307,7 +357,7 @@ Open **Theme** to edit the shared design. The live preview starts at the current
 
 **Typography** sets the deck font family and the sizes for body text, captions, references, footers, and page numbers. **Slide titles** and **Cover title** each provide size, weight (including Bold), and font-family controls. Cover controls apply to `title-slide` banners, so enlarging a cover does not change ordinary slide titles. Fields show their effective inherited values; the reset arrow restores inheritance. Without cover overrides, the cover follows the shared title styles and keeps the original size ratio. Shared sizes range from 8 to 200 pixels.
 
-For an individual author name, affiliation, or other text box, select it on the canvas and use the top toolbar: font family, pixel size, **B**, *I*, underline, and strike. Press Enter or leave a field to save its value. Local object overrides remain effective until **Reset style** restores inheritance. MathJax renders equation glyphs using its own math fonts.
+For an individual author name, affiliation, or other text box, select it on the canvas and use the top toolbar: the font picker, pixel size, line spacing, **B**, *I*, underline, and strike. Press Enter or leave a field to save its value. Local object overrides remain effective until **Reset style** restores inheritance. MathJax renders equation glyphs using its own math fonts.
 
 **Colours** defines light and dark palettes for background, text, titles, secondary text, accents, and dividers. Set the deck's default appearance here. Use the selector above the canvas for a slide override, or author it directly:
 

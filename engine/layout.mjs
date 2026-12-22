@@ -4,7 +4,8 @@ import marpitPlugin from '@marp-team/marpit/plugin.js'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { imageSize } from 'image-size'
-import { readEditOptions, fontFamilyCSS } from './edit-options.mjs'
+import { readEditOptions, textStyleCSS } from './edit-options.mjs'
+import { captionAnchorCSS, captionTextStyles } from './caption-style.mjs'
 import { renderShapeSVG } from './shapes.mjs'
 import { paletteVariables } from './design-system.mjs'
 
@@ -55,40 +56,76 @@ export default marpitPlugin((md, {baseDir=process.cwd(),onDiagnostic=()=>{}}={})
   })
   md.core.ruler.after('marpit_directives_apply','v2_layout',state=>{
     if(state.inlineMode)return
-    let slide=0,shapeFrames=[]
-    const ids=new Map()
-    for(const t of state.tokens) if(/^container_.*_open$/.test(t.type)) { const id=parseOptions(t.info).id;if(id)ids.set(id,(ids.get(id)||0)+1) }
+    let slide=0,shapeFrames=[],linkedCaptions=new Map(),captionModes=new Map(),trackCaptions=new Map(),forcing=null
+    const ids=new Map(),figureSlides=new Map()
+    {
+      let at=0
+      for(const t of state.tokens) {
+        if(t.type==='marpit_slide_open')at++
+        if(!/^container_.*_open$/.test(t.type))continue
+        const id=parseOptions(t.info).id
+        if(id)ids.set(id,(ids.get(id)||0)+1)
+        if(id&&t.type==='container_figure_open')figureSlides.set(id,at)
+      }
+    }
     const report=(code,message,token,severity='error')=>onDiagnostic({severity,code,message,slide,line:token?.map?.[0]!=null?token.map[0]+1:undefined})
     const raw=content=>{const t=new state.Token('html_block','',0);t.content=content;t.block=true;return t}
     const wrap=(tag,attrs,tokens)=>[raw(`<${tag}${attrs?' '+attrs:''}>`),...tokens,raw(`</${tag}>`)]
+    // A highlight colours the text runs, not the box, so each line wraps its own background.
+    const highlightInline=tokens=>{
+      for(const t of tokens) {
+        if(t.type!=='inline'||!t.children?.length||t.meta?.highlighted)continue
+        const open=new state.Token('html_inline','',0),close=new state.Token('html_inline','',0)
+        open.content='<span class="text-highlight">';close.content='</span>'
+        t.children=[open,...t.children,close];t.meta={...t.meta,highlighted:true}
+      }
+    }
     function stageAttributes(token,type=kind([token])) {
       const value=parseOptions(token.info).stage
       const {options,errors}=readEditOptions(value==null?{}:{stage:value},type)
       for(const error of errors)report('invalid-option',error.message||String(error),token)
       return ` data-stage="${options.stage??0}"`
     }
-    function metadata(token,type,extra={},inheritedStage=0) {
+    // A linked caption is placed by its image's anchor, so its own position, layer and width are ignored.
+    // Its height applies only at a fixed caption width; match and hug fit the text.
+    function metadata(token,type,extra={},inheritedStage=0,linked=false) {
       const opts=parseOptions(token.info),styles=[],{options,errors}=readEditOptions(opts,type),saved={...extra,...options}
       for(const error of errors)report(type==='figure'&&opts.height!=null&&String(error.message||error).includes('height')?'figure-height':'invalid-option',error.message||String(error),token)
       if(opts.id) saved.id=opts.id
-      if(saved.width)styles.push(`width:${saved.width}px`)
-      if(saved.height)styles.push(`height:${saved.height}px`)
-      if(saved.font)styles.push(`font-size:${saved.font}px`)
-      if(saved.font_family)styles.push(`font-family:${fontFamilyCSS(saved.font_family)}`)
-      if(saved.bold!=null)styles.push(`font-weight:${saved.bold?700:400}`)
-      if(saved.italic!=null)styles.push(`font-style:${saved.italic?'italic':'normal'}`)
-      if(saved.underline!=null||saved.strike!=null)styles.push(`text-decoration-line:${[saved.underline?'underline':'',saved.strike?'line-through':''].filter(Boolean).join(' ')||'none'}`)
-      if(saved.color)styles.push(`color:${saved.color}`)
-      if(saved.align)styles.push(`text-align:${saved.align}`)
-      if(saved.position==='absolute')styles.push('position:absolute;left:0;top:0')
-      styles.push(`z-index:${100+(saved.layer??(saved.position==='absolute'&&type!=='figure'?1:0))}`)
-      styles.push(`transform:translate(${saved.dx||0}px,${saved.dy||0}px)${type==='shape'?` rotate(${saved.rotate||0}deg)`:''}`)
+      if(saved.width&&!linked)styles.push(`width:${saved.width}px`)
+      if(saved.height&&(!linked||saved.caption_width==='fixed'))styles.push(`height:${saved.height}px`)
+      styles.push(...textStyleCSS(saved))
+      if(linked) {
+        const caption=captionTextStyles(saved,linked)
+        if(caption.padding)styles.push(`padding:${caption.padding}`)
+      } else {
+        if(saved.position==='absolute')styles.push('position:absolute;left:0;top:0')
+        styles.push(`z-index:${100+(saved.layer??(saved.position==='absolute'&&type!=='figure'?1:0))}`)
+        styles.push(`transform:translate(${saved.dx||0}px,${saved.dy||0}px)${type==='shape'||saved.rotate?` rotate(${saved.rotate||0}deg)`:''}`)
+      }
       let attrs=''
       if(opts.id && ids.get(opts.id)===1)attrs=` data-edit-id="${esc(opts.id)}" data-edit-kind="${type}" data-edit-options="${esc(JSON.stringify(saved))}" data-source-line="${token.map?.[0]+1}"`
       else if(opts.id) report('duplicate-id',`ID '${opts.id}' occurs more than once; use a unique ID for editing.`,token)
       const editable=!!attrs
-      attrs+=` data-stage="${Math.max(saved.stage??0,inheritedStage)}"${saved.position?` data-position="${saved.position}"`:""}`
+      attrs+=` data-stage="${Math.max(saved.stage??0,inheritedStage)}"${saved.position&&!linked?` data-position="${saved.position}"`:""}${saved.space_before!=null||saved.space_after!=null?' data-para-spacing="true"':''}`
+      if(linked)attrs+=` data-caption-for="${esc(saved.caption_for)}" data-anchor="${esc(saved.anchor||'below-center')}"`
       return {opts,saved,styles,attrs,editable}
+    }
+    function textTokens(group,type,childStage,linked=false,inheritedStage=0) {
+      const token=group[0],meta=metadata(token,type,{},inheritedStage,linked),align=meta.opts.align||/(?:^|\s)(left|center|right)(?=\s|$)/.exec(token.info)?.[1]
+      if(!meta.saved.align&&['left','center','right'].includes(align))meta.styles.push(`text-align:${align}`)
+      else if(!meta.saved.align&&linked&&linked!=='track')meta.styles.push(`text-align:${(meta.saved.anchor||'below-center').split('-').at(-1)}`)
+      if(linked==='track') {
+        const caption=captionTextStyles(meta.saved,'track')
+        for(const key of ['width','max-width','margin-inline'])if(caption[key])meta.styles.push(`${key}:${caption[key]}`)
+      }
+      if(meta.saved.highlight&&meta.saved.highlight!=='none')highlightInline(group)
+      return wrap('div',`class="layout-${type}${meta.editable?' editable-object':''}${linked?' linked-caption':''}"${meta.attrs} style="${esc(meta.styles.join(';'))}"`,renderGroups(group.slice(1,-1),childStage))
+    }
+    function linkedText(entry,stage) {
+      const previous=forcing
+      forcing=entry.token
+      try { return renderGroups(entry.group,stage) } finally { forcing=previous }
     }
     function renderGroups(input,inheritedStage=0) {
       return groups(input).flatMap(group=>{
@@ -105,9 +142,21 @@ export default marpitPlugin((md, {baseDir=process.cwd(),onDiagnostic=()=>{}}={})
           const ratio=size.width*crop[2]/(size.height*crop[3]),meta=metadata(token,'figure',{crop},inheritedStage)
           meta.styles.push(`--crop-ratio:${ratio}`)
           const [l,t,w,h]=crop
-          const frame=raw(`<div class="figure-frame${meta.editable?' editable-object':''}"${meta.attrs} style="${esc(meta.styles.join(';'))}"><img src="${esc(src)}" alt="${esc(img.content)}" draggable="false" style="width:${10000/w}%;height:${10000/h}%;left:${-100*l/w}%;top:${-100*t/h}%"></div>`)
-          if(meta.saved.position==='absolute'){shapeFrames.push(frame);return []}
-          return wrap('div','class="figure-slot"',[frame])
+          const image=`<img src="${esc(src)}" alt="${esc(img.content)}" draggable="false" style="width:${10000/w}%;height:${10000/h}%;left:${-100*l/w}%;top:${-100*t/h}%">`
+          const captions=(meta.editable&&linkedCaptions.get(meta.saved.id)||[]).filter(entry=>captionModes.get(entry.token)!=='track')
+          let frame
+          if(captions.length) {
+            // The group carries the image's position, rotation and layer, so its captions move and stack with it.
+            const stage=Math.max(meta.saved.stage??0,inheritedStage),described=captions.slice(1).map(entry=>`figcap-${entry.options.id}`)
+            frame=[raw(`<figure class="caption-group${meta.editable?' editable-object':''}"${meta.attrs}${described.length?` aria-describedby="${esc(described.join(' '))}"`:''} style="${esc(meta.styles.join(';'))}"><div class="figure-frame">${image}</div>`)]
+            captions.forEach((entry,index)=>{
+              const tag=index?'div':'figcaption'
+              frame.push(raw(`<${tag} class="caption-anchor" id="figcap-${esc(entry.options.id)}" data-anchor="${esc(entry.anchor)}" style="${esc(captionAnchorCSS({...entry.options,anchor:entry.anchor},ratio,meta.saved.rotate||0))}">`),...linkedText(entry,stage),raw(`</${tag}>`))
+            })
+            frame.push(raw('</figure>'))
+          } else frame=[raw(`<div class="figure-frame${meta.editable?' editable-object':''}"${meta.attrs} style="${esc(meta.styles.join(';'))}">${image}</div>`)]
+          if(meta.saved.position==='absolute'){shapeFrames.push(...frame);return []}
+          return wrap('div','class="figure-slot"',frame)
         }
         if(type==='shape') {
           if(group.slice(1,-1).length)report('shape-content','A shape block must have an empty body.',token)
@@ -121,9 +170,8 @@ export default marpitPlugin((md, {baseDir=process.cwd(),onDiagnostic=()=>{}}={})
           return []
         }
         if(['box','caption','ref'].includes(type)) {
-          const meta=metadata(token,type),align=meta.opts.align||/\b(left|center|right)\b/.exec(token.info)?.[1]
-          if(!meta.saved.align&&['left','center','right'].includes(align))meta.styles.push(`text-align:${align}`)
-          return wrap('div',`class="layout-${type}${meta.editable?' editable-object':''}"${meta.attrs} style="${esc(meta.styles.join(';'))}"`,renderGroups(group.slice(1,-1),childStage))
+          if(captionModes.has(token))return forcing===token?textTokens(group,type,childStage,captionModes.get(token),inheritedStage):[]
+          return textTokens(group,type,childStage)
         }
         if(type) return wrap('div',`class="layout-${type}"${stageAttributes(token,type)}`,renderGroups(group.slice(1,-1),childStage))
         if(token.type==='paragraph_open') {
@@ -138,6 +186,38 @@ export default marpitPlugin((md, {baseDir=process.cwd(),onDiagnostic=()=>{}}={})
       const opening=state.tokens[i]
       if(opening.type!=='marpit_slide_open') {result.push(opening);continue}
       slide++;shapeFrames=[];const inner=[];while(++i<state.tokens.length&&state.tokens[i].type!=='marpit_slide_close')inner.push(state.tokens[i])
+      linkedCaptions=new Map();captionModes=new Map();trackCaptions=new Map()
+      {
+        const figures=new Map(),candidates=[]
+        const scan=(tokens,panel)=>{
+          for(const group of groups(tokens)) {
+            const type=kind(group)
+            if(!type)continue
+            const opts=parseOptions(group[0].info)
+            if(type==='figure'&&opts.id&&ids.get(opts.id)===1)figures.set(opts.id,{panel,absolute:opts.position==='absolute',stage:readEditOptions({stage:opts.stage},'figure').options.stage??0})
+            else if(['box','caption','ref'].includes(type)&&opts.caption_for!=null)candidates.push({group,token:group[0],type,opts})
+            scan(group.slice(1,-1),panel??(type==='panel'||type==='col'?group[0]:null))
+          }
+        }
+        scan(inner,null)
+        for(const entry of candidates) {
+          const {options}=readEditOptions(entry.opts,entry.type),target=options.caption_for,id=entry.opts.id||'(no id)'
+          if(!target||!entry.opts.id||ids.get(entry.opts.id)!==1)continue
+          const figure=figures.get(target)
+          if(!figure) {
+            report('caption-target',figureSlides.has(target)?`Caption '${id}' is linked to image '${target}' on another slide.`:`Caption '${id}' is linked to '${target}', which is not an image on this slide.`,entry.token,'warning')
+            continue
+          }
+          const anchor=options.anchor||'below-center',list=linkedCaptions.get(target)??[]
+          if(list.some(other=>other.anchor===anchor)) {report('caption-anchor',`Caption '${id}' uses the ${anchor} position, which another caption of '${target}' already has.`,entry.token,'warning');continue}
+          if(options.stage!=null&&options.stage<figure.stage)report('caption-stage',`Caption '${id}' appears with its image at stage ${figure.stage}; a caption cannot appear earlier than its image.`,entry.token,'warning')
+          const linked={...entry,options:{...options,id:entry.opts.id},anchor,figureStage:figure.stage}
+          list.push(linked);linkedCaptions.set(target,list)
+          const track=anchor==='below-center'&&figure.panel&&!figure.absolute
+          captionModes.set(entry.token,track?'track':anchor.startsWith('embed-')?'embed':'outside')
+          if(track)trackCaptions.set(figure.panel,[...trackCaptions.get(figure.panel)??[],linked])
+        }
+      }
       const closing=state.tokens[i],blocks=groups(inner),head=[],before=[],panels=[],after=[],footer=[]
       let seenPanel=false,headingTaken=false
       for(const block of blocks) {
@@ -191,7 +271,8 @@ export default marpitPlugin((md, {baseDir=process.cwd(),onDiagnostic=()=>{}}={})
         const v={top:'flex-start',start:'flex-start',center:'center',bottom:'flex-end',end:'flex-end',stretch:'flex-start'}[opts.valign||directives.v2_valign]||'flex-start'
         const attributes=`class="panel"${stageAttributes(block[0],kind(block))}${['top','center','bottom'].includes(opts.pack)?` data-pack="${opts.pack}"`:""} data-panel-id="${esc(opts.id||`slide-${slide}-panel-${n+1}`)}" data-panel-index="${n+1}" style="grid-row:${r} / ${re+1};grid-column:${c} / ${ce+1};--panel-align:${{left:'flex-start',center:'center',right:'flex-end'}[align]};--panel-valign:${v}"`
         const panelStage=readEditOptions(opts,kind(block)).options.stage??0
-        gridTokens.push(...wrap('div',attributes,[...wrap('div','class="panel-body"',renderGroups(body,panelStage)),...wrap('div','class="panel-caption"',renderGroups(cap,panelStage)),...wrap('div','class="panel-ref"',renderGroups(ref,panelStage))]))
+        const linkedTrack=(trackCaptions.get(block[0])??[]).flatMap(entry=>linkedText(entry,Math.max(panelStage,entry.figureStage)))
+        gridTokens.push(...wrap('div',attributes,[...wrap('div','class="panel-body"',renderGroups(body,panelStage)),...wrap('div','class="panel-caption"',[...renderGroups(cap,panelStage),...linkedTrack]),...wrap('div','class="panel-ref"',renderGroups(ref,panelStage))]))
       })
       const gridStyle=`grid-template-columns:${spec.colWeights.map(w=>`minmax(0,${w}fr)`).join(' ')};${spec.rows>1?`grid-template-rows:${spec.rowWeights.map(w=>`minmax(0,${w}fr)`).join(' ')};`:''}${/^\d+(\.\d+)?$/.test(directives.v2_gap||'')?`--panel-gap:${directives.v2_gap}px;`:''}`
       const grid=panels.length?wrap('div',`class="panel-grid ${spec.rows===1?'comparison-grid':'tile-grid'}" style="${gridStyle}"`,gridTokens):[]

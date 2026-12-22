@@ -50,6 +50,11 @@ section .panel-caption {grid-row:2;padding-top:8px;min-width:0;font-size:var(--d
 section .panel-ref {grid-row:3;padding-top:8px;min-width:0;font-size:var(--deck-reference-size,18px);line-height:1.22;color:var(--deck-muted);text-align:left;}
 section .layout-box {min-width:0;flex:none;}
 section .layout-box>*+* {margin-top:.5em;}
+section .editable-object[data-para-spacing]>* {margin-top:0;margin-bottom:0;}
+section .editable-object[data-para-spacing]>:first-child {margin-top:var(--para-before,0px);}
+section .editable-object[data-para-spacing]>*+*,section .editable-object[data-para-spacing]>:is(ul,ol)>li+li {margin-top:calc(var(--para-before,0px) + var(--para-after,0px));}
+section .editable-object[data-para-spacing]>:last-child {margin-bottom:var(--para-after,0px);}
+section .text-highlight {background:var(--text-highlight,transparent);-webkit-box-decoration-break:clone;box-decoration-break:clone;}
 section .layout-caption,section .layout-ref {position:relative;}
 section .layout-caption {font-size:var(--deck-caption-size,inherit);}
 section .layout-ref {font-size:var(--deck-reference-size,inherit);color:var(--deck-reference-color,inherit);}
@@ -60,7 +65,16 @@ section .image-line>img {object-fit:contain;min-height:0;}
 section .figure-slot {flex:1;min-height:0;min-width:0;container-type:size;display:flex;justify-content:var(--panel-align,center);align-items:var(--panel-valign,center);}
 section .figure-frame {position:relative;overflow:hidden;flex:none;width:min(100cqw,calc(100cqh * var(--crop-ratio)));height:auto;aspect-ratio:var(--crop-ratio);}
 section .figure-frame>img {position:absolute;display:block;max-width:none;max-height:none;object-fit:fill;pointer-events:none;}
+/* A captioned image: the group is sized like a frame, and its captions are anchored in units of the image width. */
+section .caption-group {position:relative;display:block;flex:none;margin:0;padding:0;width:min(100cqw,calc(100cqh * var(--crop-ratio)));container-type:inline-size;transform-origin:center center;}
+section .caption-group>.figure-frame {width:100%;}
+section .caption-anchor {position:absolute;left:50%;top:50%;z-index:1;margin:0;padding:0;transform-origin:0 0;line-height:1.22;}
+section .linked-caption {box-sizing:border-box;}
+section .linked-caption>:first-child {margin-top:0;}
+section .linked-caption>:last-child {margin-bottom:0;}
 section .editable-object {position:relative;transform-origin:top left;}
+/* A captioned image rotates about its centre so its captions stay attached. */
+section .caption-group.editable-object {transform-origin:center center;}
 section .shape-frame {position:absolute;left:0;top:0;z-index:1;transform-origin:center center;line-height:0;}
 section .shape-frame>svg {display:block;overflow:visible;pointer-events:none;}
 section .stage-hidden,section .stage-hidden * {visibility:hidden!important;pointer-events:none!important;}
@@ -81,10 +95,10 @@ section .panel[data-pack] {grid-template-rows:auto auto auto;align-self:center;}
 section .panel[data-pack="top"] {align-self:start;}
 section .panel[data-pack="bottom"] {align-self:end;}
 section .panel[data-pack] .figure-slot {container-type:inline-size;flex:none;}
-section .panel[data-pack] .figure-frame {width:100%;}
+section .panel[data-pack] .figure-frame,section .panel[data-pack] .caption-group {width:100%;}
 /* A nested figure takes normal flow height inside an explicitly editable box. */
 section .layout-box .figure-slot {container-type:inline-size;flex:none;}
-section .layout-box .figure-frame {width:100%;}
+section .layout-box .figure-frame,section .layout-box .caption-group {width:100%;}
 
 section .shape-frame {z-index:1;}
 section [data-position="absolute"] {z-index:2;}

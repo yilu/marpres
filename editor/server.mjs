@@ -7,6 +7,7 @@ import { SourceStore, SourceError, mapSource } from './source-store.mjs'
 import { getDeckDesign, getSlideAppearances, applyDeckDesign, setSlideAppearance } from './theme-store.mjs'
 import { readNotes, patchNotes } from './notes.mjs'
 import { PresentationStore } from './presentation-store.mjs'
+import { listInstalledFonts } from './fonts.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const maxBodyBytes = 16 * 1024 * 1024
@@ -72,7 +73,7 @@ export async function createDraftServer({ file, port = 3030, renderer, exporter,
     const latest = await store.read()
     if (latest.hash !== lastRendered.hash) throw store.conflict()
     let editingError = null, objects=[], slides=[], design
-    try { const mapping=mapSource(latest.source),notes=readNotes(latest.source),appearances=getSlideAppearances(latest.source,mapping);objects=mapping.objects.map(({id,kind,content,contentEditable,slide,line,endLine})=>({id,kind,content,contentEditable,slide,line:line+1,endLine}));slides=mapping.slides.map(({slide,title,startLine,endLine})=>({slide,title,startLine:startLine+1,endLine,appearance:appearances[slide-1],notes:notes[slide-1]})) } catch (error) { editingError = error.message }
+    try { const mapping=mapSource(latest.source),notes=readNotes(latest.source),appearances=getSlideAppearances(latest.source,mapping);const optionMap=options=>Object.fromEntries(options.filter(option=>option.key!=='id').map(option=>[option.key,option.value]));objects=mapping.objects.map(({id,kind,content,contentEditable,slide,line,endLine,options})=>({id,kind,content,contentEditable,slide,line:line+1,endLine,options:optionMap(options)}));slides=mapping.slides.map(({slide,title,startLine,endLine})=>({slide,title,startLine:startLine+1,endLine,appearance:appearances[slide-1],notes:notes[slide-1]})) } catch (error) { editingError = error.message }
     try{design=getDeckDesign(latest.source)}catch(error){design=getDeckDesign('');editingError=editingError||error.message}
     const {dependencies,...renderedDeck}=lastRendered
     return { ...renderedDeck, history: latest.history, editingError, objects, slides, sourcePath:store.file, design, capabilities:{panelInsertion:true,themePreview:true,masterPositions:true,titleTypography:true,presenter:true,notes:true} }
@@ -130,6 +131,7 @@ export async function createDraftServer({ file, port = 3030, renderer, exporter,
       const presentation = /^\/api\/presentation\/([a-f\d-]+)$/.exec(url.pathname)
       if (presentation) return respond(response, 200, presentations.get(presentation[1], url.searchParams.get('role'), request.headers['x-presenter-key']))
       if(url.pathname==='/api/shapes')return respond(response,200,{groups:(await import('../engine/shapes.mjs')).shapeGroups})
+      if(url.pathname==='/api/fonts')return respond(response,200,await listInstalledFonts())
       const imageAsset=/^\/api\/assets\/([a-f\d]{64})$/.exec(url.pathname)
       if(imageAsset) {
         const asset=imageAssets.get(imageAsset[1])
@@ -146,6 +148,7 @@ export async function createDraftServer({ file, port = 3030, renderer, exporter,
         '/presenter': ['../presenter/index.html', 'text/html; charset=utf-8'],
         '/audience': ['../presenter/index.html', 'text/html; charset=utf-8'],
         '/client.js': ['web/client.js', 'text/javascript; charset=utf-8'],
+        '/caption-style.js': ['../engine/caption-style.mjs', 'text/javascript; charset=utf-8'],
         '/brand-mark.svg': ['../assets/brand/marpres-mark.svg', 'image/svg+xml'],
         '/favicon.ico': ['../assets/brand/marpres.ico', 'image/x-icon'],
         '/crop-editor.js': ['crop-editor.js', 'text/javascript; charset=utf-8'],

@@ -24,6 +24,28 @@ test('text rendering keeps explicit typed styles and leaves inherited values abs
   assert.match(html,/data-stages="0,2"/)
 })
 
+test('character, paragraph and text box options render as inline styles',()=>{
+  const {html,diagnostics}=render('::: box id=pub height=300 align=justify letter_spacing=1.5 caps=small-caps line_height=1.4 space_before=4 space_after=12 highlight=#ff0 valign=bottom padding=8,12,8,16\nFirst **run**\n\nSecond\n:::\n::: caption id=upper caps=upper padding=6 highlight=none\nCaption\n:::')
+  assert.deepEqual(diagnostics,[])
+  assert.deepEqual(options(html,'pub'),{id:'pub',height:300,align:'justify',letter_spacing:1.5,caps:'small-caps',line_height:1.4,space_before:4,space_after:12,highlight:'#ffff00',valign:'bottom',padding:[8,12,8,16]})
+  const style=html.match(/data-edit-id="pub"[^>]*style="([^"]*)"/)[1]
+  for(const rule of ['text-align:justify','letter-spacing:1.5px','font-variant-caps:small-caps','line-height:1.4','--para-before:4px;--para-after:12px','--text-highlight:#ffff00','display:flex;flex-direction:column;justify-content:flex-end','padding:8px 12px 8px 16px;box-sizing:border-box'])assert.ok(style.includes(rule),rule)
+  assert.match(html,/data-edit-id="pub"[^>]*data-para-spacing="true"/)
+  assert.match(html,/<p><span class="text-highlight">First <strong>run<\/strong><\/span><\/p>/)
+  const caption=html.match(/data-edit-id="upper"[^>]*style="([^"]*)"/)[1]
+  for(const rule of ['text-transform:uppercase','--text-highlight:transparent','padding:6px;box-sizing:border-box'])assert.ok(caption.includes(rule),rule)
+  assert.doesNotMatch(html.slice(html.indexOf('data-edit-id="upper"')),/class="text-highlight"/)
+  const shorthand=render('::: box id=right-side valign=center height=200\nText\n:::\n::: caption left\nLegacy\n:::').html
+  assert.doesNotMatch(shorthand.match(/data-edit-id="right-side"[^>]*style="([^"]*)"/)[1],/text-align/,'Only a bare word sets the legacy alignment shorthand')
+  assert.match(shorthand,/class="layout-caption"[^>]*style="[^"]*text-align:left/)
+})
+
+test('invalid formatting options are reported and not rendered',()=>{
+  const {html,diagnostics}=render('::: box id=bad caps=shout valign=middle padding=1,2 line_height=9 letter_spacing=x highlight=yellow align=distributed\nText\n:::')
+  assert.deepEqual(diagnostics.map(d=>d.message.split(/[.:]/)[0]).sort(),['Invalid align','Invalid caps','Invalid highlight','Invalid letter_spacing','Invalid line_height','Invalid padding','Invalid valign'])
+  assert.deepEqual(options(html,'bad'),{id:'bad'})
+})
+
 test('all authored containers can carry stages, and slide metadata maps insertion lines',()=>{
   const source='---\nmarp: true\n---\n# First\n::: panel stage=3\n::: box id=a stage=1\nA\n:::\n:::\n::: footer stage=4\nFooter\n:::\n\n---\n# Second\n'
   const {html,diagnostics}=render(source)
@@ -55,6 +77,16 @@ test('invalid authoring values are diagnosed without injecting CSS or invalid sh
   assert.ok(diagnostics.some(d=>d.code==='shape-content'))
   assert.doesNotMatch(html,/font-family:Arial;position/)
   assert.doesNotMatch(html,/data-stage="-1"/)
+})
+
+test('text and figures rotate about the translated frame',()=>{
+  const {html,diagnostics}=render('::: box id=label rotate=-12 dx=40 dy=80 width=200\nTurned\n:::\n::: caption id=note rotate=0\nStill upright\n:::\n::: figure id=photo rotate=33 width=120 dx=10 dy=20\n![photo](test/fixtures/square.svg)\n:::')
+  assert.deepEqual(diagnostics,[])
+  assert.match(html,/data-edit-id="label"[^>]*style="[^"]*transform:translate\(40px,80px\) rotate\(-12deg\)/)
+  assert.match(html,/data-edit-id="note"[^>]*style="[^"]*transform:translate\(0px,0px\)"/)
+  assert.match(html,/data-edit-id="photo"[^>]*style="[^"]*transform:translate\(10px,20px\) rotate\(33deg\)/)
+  assert.equal(options(html,'label').rotate,-12)
+  assert.equal(options(html,'photo').rotate,33)
 })
 
 test('inserted text can be slide-positioned while normal text remains in flow',()=>{

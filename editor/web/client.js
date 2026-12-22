@@ -4,6 +4,8 @@ import { createThemePanel } from './theme-panel.js'
 import { createNotesPanel } from './notes-panel.js'
 import { createLayersPanel } from './layers.js'
 import { createColourPicker } from './colour-picker.js'
+import { createFontPicker, createSizeMenu, nextFontSize } from './font-picker.js'
+import { captionAnchorCSS, captionTextStyles, captionRotates } from '/caption-style.js'
 
 const $ = selector => document.querySelector(selector)
 const ui = {
@@ -11,14 +13,15 @@ const ui = {
   status: $('#status'), reload: $('#reload'), previous: $('#previous'), next: $('#next'), page: $('#page-label'),
   grid: $('#grid-mode'), snap: $('#snap'), undo: $('#undo'), redo: $('#redo'),
   empty: $('#empty-selection'), controls: $('#selected-controls'), geometry: $('#geometry-form'), crop: $('#crop-form'),
-  styles: $('#style-form'), content: $('#content-form'), text: $('#content-editor'), shape: $('#shape-form'),
+  styles: $('#style-form'), content: $('#content-form'), text: $('#content-editor'), shape: $('#shape-form'), format: $('#text-format-form'),
   stages: $('#stage-preview'), stagePrevious: $('#stage-previous'), stageNext: $('#stage-next'), insert: $('#insert-shape')
 }
 const requestedPage = Number.parseInt(new URLSearchParams(location.search).get('slide'), 10)
 const state = { deck: null, generation: 0, page: Number.isFinite(requestedPage) ? Math.max(0, requestedPage - 1) : 0, selected: null, scale: 1, busy: false, conflict: false, invalid: false, gesture: null, alt: false, nudge: null, stage: 'all', inspector: {}, cropping: false, selection: [], zoom: 'fit', presenting: false, presentation: null, space: false, panning: null }
 const token = $('meta[name="editor-token"]').content
 const round = value => Math.round(value * 10000) / 10000
-const frameOf = object => object?.dataset.editKind === 'figure' ? object.querySelector('.figure-frame') ?? object : object
+// A captioned image's group is its frame: it carries the position, and its captions hang off it.
+const frameOf = object => object?.dataset.editKind === 'figure' && !object.classList.contains('caption-group') ? object.querySelector('.figure-frame') ?? object : object
 const optionsOf = object => JSON.parse(object?.dataset.editOptions ?? '{}')
 const slides = () => [...ui.deck.querySelectorAll('.marpit > svg')]
 const currentSlide = () => slides()[state.page]
@@ -26,8 +29,18 @@ const currentSection = () => currentSlide()?.querySelector('foreignObject > sect
 const editable = () => !state.presenting && !state.busy && !state.conflict && !state.invalid && !state.cropping && state.selected
 const sourceObject = object => state.deck?.objects?.find(item => item.id === object?.dataset.editId)
 const isText = object => ['box', 'caption', 'ref'].includes(object?.dataset.editKind)
+const canRotate = object => ['shape', 'figure', 'box', 'caption', 'ref'].includes(object?.dataset.editKind) && !object.dataset.captionFor
 const canMutate = () => !state.presenting && !!state.deck && !state.busy && !state.conflict && !state.invalid && !state.gesture && !state.nudge && !state.cropping
-const textStyleKeys = ['font_family', 'bold', 'italic', 'underline', 'strike', 'color', 'align']
+const textStyleKeys = ['font_family', 'bold', 'italic', 'underline', 'strike', 'color', 'highlight', 'align']
+const textFormatKeys = ['letter_spacing', 'caps', 'line_height', 'space_before', 'space_after', 'valign', 'padding', 'background', 'background_opacity']
+const paddingSides = ['top', 'right', 'bottom', 'left']
+const lineSpacingPresets = ['1', '1.15', '1.5', '2']
+const lineHeightInput = $('#line-height-input')
+// Whole multiples show one decimal so 1.0 reads as single spacing.
+const lineHeightText = value => {
+  const text = String(Number(Number(value).toFixed(4)))
+  return text.includes('.') ? text : `${text}.0`
+}
 const shapeStyleKeys = ['rotate', 'stroke', 'stroke_width', 'fill']
 const textDrafts = new Map()
 const selectedIds = () => state.selection.map(object => object.dataset.editId)
@@ -38,6 +51,15 @@ const objectById = id => [...ui.deck.querySelectorAll('[data-edit-id]')].find(ob
 const canonicalText = value => value.replace(/\r\n/g, '\n').replace(/\n+$/, '')
 const isFree = object => object?.dataset.editKind === 'shape' || optionsOf(object).position === 'absolute'
 const owningPanel = object => object && !isFree(object) ? object.closest('.panel') : null
+const isLinkedCaption = object => !!object?.dataset.captionFor
+const captionAnchorOrder = ['below-center', 'below-left', 'below-right', 'above-center', 'above-left', 'above-right', 'embed-bottom-right', 'embed-bottom-left', 'embed-bottom-center', 'embed-top-left', 'embed-top-center', 'embed-top-right', 'embed-middle-left', 'embed-middle-center', 'embed-middle-right']
+const anchorLabel = anchor => {
+  const [where, ...rest] = anchor.split('-')
+  const side = { left: 'left', center: 'centre', right: 'right' }[rest.at(-1)]
+  return where === 'embed' ? `Inside ${rest[0] === 'middle' ? (side === 'centre' ? '' : 'middle ') : `${rest[0]} `}${side}`.replace(/\s+/g, ' ') : `${where === 'above' ? 'Above' : 'Below'}, ${side}`
+}
+const captionsOf = figureId => (state.deck?.objects ?? []).filter(object => object.options?.caption_for === figureId).map(object => ({ ...object, anchor: object.options.anchor ?? 'below-center' }))
+const captionText = object => (object.content || object.id).replace(/[*_`~<>$#]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60) || object.id
 let arrangementSelection = ''
 let insertionPage = -1
 let shiftClick = null
@@ -131,6 +153,7 @@ function setBusy(value) {
 function updateControls() {
   const unavailable = state.busy || state.conflict || state.invalid || state.cropping || state.presenting
   for (const element of ui.controls.querySelectorAll('button, input, select, textarea')) element.disabled = unavailable
+  for (const element of ui.controls.querySelectorAll('[data-taken="true"], [data-full="true"]')) element.disabled = true
   const contentUnavailable = unavailable || !sourceObject(state.selected)?.contentEditable
   for (const element of ui.content.querySelectorAll('button, textarea')) element.disabled = contentUnavailable
   refreshDraftNotice()
@@ -148,6 +171,15 @@ function updateControls() {
   themePanel.sync(state.page)
   notesPanel.sync()
   for (const element of ui.styles.querySelectorAll('input, select, button')) element.disabled = unavailable || multiple() && !textSelection()
+  lineHeightInput.disabled = unavailable || !textSelection()
+  $('#line-height-menu-button').disabled = lineHeightInput.disabled
+  $('#font-grow').disabled = lineHeightInput.disabled
+  $('#font-shrink').disabled = lineHeightInput.disabled
+  $('#font-picker-button').disabled = lineHeightInput.disabled
+  for (const element of ui.format.querySelectorAll('input, select, button')) element.disabled = unavailable || !textSelection()
+  syncSegments()
+  syncWordFormats()
+  fontPicker.sync()
   for (const element of ui.shape.querySelectorAll('input, button')) element.disabled = unavailable || multiple() && !shapeSelection()
   for (const element of document.querySelectorAll('#toolbar-crop, #delete-image, #delete-shape')) element.disabled = unavailable || multiple()
   if (multiple()) for (const element of document.querySelectorAll('#geometry-form input, #geometry-form button, #content-form button, #content-form textarea, #crop-form button, #stage-form input, #stage-form button, #reset-position')) element.disabled = true
@@ -253,6 +285,7 @@ async function history(direction) {
 
 async function render(data, selectedId) {
   state.generation++
+  captionPreview = null
   moveable.target = null
   state.selected = null
   state.selection = []
@@ -358,6 +391,14 @@ function stageRect(element) {
   return { left: (rect.left - stage.left) / state.scale, top: (rect.top - stage.top) / state.scale, width: rect.width / state.scale, height: rect.height / state.scale }
 }
 
+function unrotatedFrameRect(frame) {
+  const box = stageRect(frame)
+  if (!Number(optionsOf(frame.closest('[data-edit-options]')).rotate ?? 0)) return box
+  const width = frame.offsetWidth
+  const height = frame.offsetHeight
+  return { left: box.left + box.width / 2 - width / 2, top: box.top + box.height / 2 - height / 2, width, height }
+}
+
 function drawGuides() {
   ui.guides.dataset.mode = ui.grid.value
   ui.guides.replaceChildren()
@@ -403,7 +444,7 @@ function setSelection(objects) {
     target: state.invalid || state.presenting ? null : selected.length > 1 ? selected.map(frameOf) : frameOf(object) ?? null,
     keepRatio: figure,
     resizable: selected.length < 2,
-    rotatable: selected.length === 1 && object?.dataset.editKind === 'shape',
+    rotatable: selected.length === 1 && canRotate(object),
     renderDirections: figure ? ['nw', 'ne', 'sw', 'se'] : ['nw', 'n', 'ne', 'w', 'e', 'sw', 's', 'se']
   })
   ui.empty.hidden = !!object
@@ -417,7 +458,7 @@ function setSelection(objects) {
   if (multiple()) {
     $('#object-label').textContent = `${selected.length} objects selected`
     $('#object-kind').textContent = 'Drag together · Shift-click to adjust selection'
-    ui.styles.hidden = !textSelection()
+    ui.styles.hidden = ui.format.hidden = !textSelection()
     ui.shape.hidden = !shapeSelection()
     ui.content.hidden = ui.crop.hidden = true
     $('#geometry-form').hidden = $('#stage-form').hidden = true
@@ -456,8 +497,39 @@ function textStyles(object) {
     underline: options.underline ?? computed.textDecorationLine.includes('underline'),
     strike: options.strike ?? computed.textDecorationLine.includes('line-through'),
     color: (options.color ?? (colour ? `#${colour}` : '#000000')).toLowerCase(),
-    align: options.align ?? ({ start: 'left', end: 'right' }[computed.textAlign] ?? computed.textAlign)
+    highlight: options.highlight ?? 'none',
+    align: options.align ?? ({ start: 'left', end: 'right' }[computed.textAlign] ?? computed.textAlign),
+    letter_spacing: options.letter_spacing ?? (computed.letterSpacing === 'normal' ? 0 : round2(parseFloat(computed.letterSpacing))),
+    caps: options.caps ?? (computed.fontVariantCaps === 'small-caps' ? 'small-caps' : { uppercase: 'upper', lowercase: 'lower', capitalize: 'title' }[computed.textTransform] ?? 'none'),
+    line_height: options.line_height ?? (computed.lineHeight === 'normal' ? 1.2 : round2(parseFloat(computed.lineHeight) / parseFloat(computed.fontSize))),
+    space_before: options.space_before ?? '',
+    space_after: options.space_after ?? '',
+    valign: options.valign ?? 'top',
+    background: options.background ?? 'none',
+    background_opacity: options.background_opacity ?? 100,
+    padding: options.padding ?? paddingSides.map(side => round2(parseFloat(computed[`padding${side[0].toUpperCase()}${side.slice(1)}`]) || 0))
   }
+}
+
+const round2 = value => Math.round(value * 100) / 100
+const paddingValues = value => Array.isArray(value) ? value : [value, value, value, value]
+
+function refreshTextFormat(styles) {
+  const fields = ui.format.elements, format = {}
+  for (const key of ['letter_spacing', 'caps', 'line_height', 'space_before', 'space_after', 'valign', 'color', 'background', 'background_opacity']) format[key] = commonField(fields[key], styles.map(style => style[key]))
+  $('#background-opacity-field').hidden = fields.background.dataset.mixed !== 'true' && format.background === 'none'
+  $('#background-opacity-value').textContent = fields.background_opacity.dataset.mixed === 'true' ? 'Mixed' : `${format.background_opacity}%`
+  const preset = ui.format.querySelector('[data-preset-for="line_height"]')
+  preset.value = fields.line_height.dataset.mixed !== 'true' && lineSpacingPresets.includes(String(Number(format.line_height))) ? String(Number(format.line_height)) : 'custom'
+  commonField(lineHeightInput, styles.map(style => lineHeightText(style.line_height)))
+  const paddings = styles.map(style => paddingValues(style.padding))
+  const each = paddings.some(sides => sides.some(value => value !== sides[0]))
+  $('#padding-each').checked = each
+  $('#padding-sides').hidden = !each
+  fields.padding_all.closest('label').hidden = each
+  format.padding_all = commonField(fields.padding_all, paddings.map(sides => sides[0]))
+  paddingSides.forEach((side, index) => { format[`padding_${side}`] = commonField(fields[`padding_${side}`], paddings.map(sides => sides[index])) })
+  state.inspector.format = format
 }
 
 function shapeStyles(object) {
@@ -492,6 +564,7 @@ function refreshSharedFormatting() {
     const styles = state.selection.map(textStyles)
     for (const key of textStyleKeys) state.inspector.styles[key] = commonField(ui.styles.elements[key], styles.map(style => style[key]))
     state.inspector.font = commonField(ui.geometry.elements.font, styles.map(style => style.font))
+    refreshTextFormat(styles)
   } else if (shapeSelection()) {
     const styles = state.selection.map(shapeStyles)
     state.inspector.shape = Object.fromEntries(shapeStyleKeys.map(key => [key, commonField(ui.shape.elements[key], styles.map(style => style[key]))]))
@@ -515,24 +588,29 @@ function refreshInspector() {
   const free = isFree(object), panel = owningPanel(object)
   const parent = object.offsetParent, nestedOrigin = free && parent && parent !== currentSection() && currentSection()?.contains(parent)
   $('#position-mode').textContent = free ? `Free position · ${nestedOrigin ? 'parent box' : 'slide'}` : `Layout · ${panel ? `panel ${panel.dataset.panelIndex}` : 'content area'}`
-  $('#position-note').textContent = free ? `${shape ? 'Unrotated frame' : 'Frame'} coordinates from the ${nestedOrigin ? 'parent box’s' : 'slide’s'} top-left corner.` : 'Offsets from automatic placement. Moving keeps its place in the layout.'
+  $('#position-note').textContent = free ? `Unrotated frame coordinates from the ${nestedOrigin ? 'parent box’s' : 'slide’s'} top-left corner.` : 'Offsets from automatic placement. Moving keeps its place in the layout.'
   $('#position-x-label').textContent = free ? 'X' : 'Offset X'
   $('#position-y-label').textContent = free ? 'Y' : 'Offset Y'
   $('#reset-position').textContent = free ? `Move to ${nestedOrigin ? 'parent' : 'slide'} origin` : 'Reset layout offsets'
-  for (const [key, value] of Object.entries({ dx: options.dx ?? 0, dy: options.dy ?? 0, width: options.width ?? (shape ? frame.offsetWidth : rect.width), height: options.height ?? (shape ? frame.offsetHeight : rect.height), font })) {
+  const frameSized = shape || Number(options.rotate ?? 0) !== 0
+  for (const [key, value] of Object.entries({ dx: options.dx ?? 0, dy: options.dy ?? 0, width: options.width ?? (frameSized ? frame.offsetWidth : rect.width), height: options.height ?? (frameSized ? frame.offsetHeight : rect.height), font })) {
     ui.geometry.elements[key].value = typeof value === 'number' ? Math.round(value * 100) / 100 : value
   }
   $('#height-field').hidden = figure
+  $('#rotate-field').hidden = !(text || figure)
+  if (text || figure) ui.geometry.elements.rotate.value = Math.round((options.rotate ?? 0) * 100) / 100
   $('#font-field').hidden = !text
   $('#font-origin').textContent = options.font === undefined ? 'Inherited · px' : 'Override · px'
   $('#family-origin').textContent = options.font_family === undefined ? 'Inherited' : 'Override'
-  state.inspector = { font: ui.geometry.elements.font.value, styles: {}, geometry: Object.fromEntries(['dx', 'dy', 'width', 'height'].map(key => [key, ui.geometry.elements[key].value])) }
+  state.inspector = { font: ui.geometry.elements.font.value, styles: {}, geometry: Object.fromEntries(['dx', 'dy', 'width', 'height', ...(text || figure ? ['rotate'] : [])].map(key => [key, ui.geometry.elements[key].value])) }
   ui.styles.hidden = !text
   ui.content.hidden = !text
+  ui.format.hidden = !text
   if (text) {
     const values = textStyles(object)
     for (const key of textStyleKeys) state.inspector.styles[key] = commonField(ui.styles.elements[key], [values[key]])
     state.inspector.font = commonField(ui.geometry.elements.font, [values.font])
+    refreshTextFormat([values])
     const source = sourceObject(object)
     ui.text.value = textDrafts.get(source?.id)?.value ?? source?.content ?? ''
     refreshDraftNotice()
@@ -545,6 +623,254 @@ function refreshInspector() {
   }
   ui.crop.hidden = !figure
   if (figure) ['left', 'top', 'width', 'height'].forEach((key, index) => { ui.crop.elements[key].value = (options.crop ?? [0, 0, 100, 100])[index] })
+  if (isLinkedCaption(object)) {
+    // A caption's place comes from its image; X, Y and rotation do not apply.
+    const figureId = object.dataset.captionFor
+    $('#position-mode').textContent = `Caption of ${figureId} · ${anchorLabel(object.dataset.anchor)}`
+    $('#position-note').textContent = 'Drag it to another position around the image, or select the image and use Captions.'
+    for (const key of ['dx', 'dy']) ui.geometry.elements[key].value = ''
+    $('#rotate-field').hidden = true
+    $('#object-stage').min = String(Number(objectById(figureId)?.dataset.stage ?? 0))
+    if (options.stage === undefined) $('#object-stage').value = objectById(figureId)?.dataset.stage ?? 0
+  } else $('#object-stage').min = '0'
+  $('#reset-position').hidden = isLinkedCaption(object)
+  refreshCaptions()
+}
+
+let captionEditing = null
+function refreshCaptions() {
+  const object = state.selected, section = $('#caption-section')
+  const figure = !multiple() && object?.dataset.editKind === 'figure' ? object : null
+  section.hidden = !figure
+  closeCaptionMenu()
+  if (!figure) { restoreCaptionPreview(); captionEditing = null; $('#caption-edit-form').hidden = true; return }
+  const captions = captionsOf(figure.dataset.editId)
+  if (captionEditing && !captions.some(caption => caption.id === captionEditing)) captionEditing = null
+  $('#caption-empty').hidden = captions.length > 0
+  $('#caption-list').replaceChildren(...captions.map(caption => {
+    const item = document.createElement('li'), text = document.createElement('span'), name = document.createElement('strong'), place = document.createElement('span')
+    item.className = `caption-item${caption.id === captionEditing ? ' is-editing' : ''}`
+    item.dataset.captionId = caption.id
+    text.className = 'caption-item-text'
+    text.title = 'Select this caption'
+    name.textContent = captionText(caption)
+    place.textContent = anchorLabel(caption.anchor)
+    text.append(name, place)
+    const edit = document.createElement('button'), remove = document.createElement('button')
+    edit.type = remove.type = 'button'
+    edit.className = remove.className = 'quiet'
+    edit.dataset.captionAction = 'edit'
+    edit.textContent = 'Edit'
+    edit.setAttribute('aria-label', `Edit position of caption ${caption.id}`)
+    remove.dataset.captionAction = 'unlink'
+    remove.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>'
+    remove.title = 'Unlink: keep it as a separate text box'
+    remove.setAttribute('aria-label', `Unlink caption ${caption.id}`)
+    item.append(text, edit, remove)
+    return item
+  }))
+  $('#caption-add-toggle').dataset.full = String(captions.length >= captionAnchorOrder.length)
+  refreshCaptionEditor(figure, captions)
+}
+
+function refreshCaptionEditor(figure, captions) {
+  restoreCaptionPreview()
+  const form = $('#caption-edit-form')
+  const caption = captions.find(item => item.id === captionEditing)
+  form.hidden = !caption
+  if (!caption) return
+  const element = objectById(caption.id), options = element ? optionsOf(element) : {}
+  const embedded = caption.anchor.startsWith('embed-')
+  const figureStage = Number(figure.dataset.stage ?? 0)
+  $('#caption-edit-name').textContent = captionText(caption)
+  form.elements.anchor.value = caption.anchor
+  for (const button of form.querySelectorAll('[data-anchor]')) {
+    const taken = captions.some(other => other.id !== caption.id && other.anchor === button.dataset.anchor)
+    button.setAttribute('aria-pressed', String(button.dataset.anchor === caption.anchor))
+    button.dataset.taken = String(taken)
+    button.title = `${anchorLabel(button.dataset.anchor)}${taken ? ' · used by another caption' : ''}`
+  }
+  const values = {
+    caption_width: options.caption_width ?? (embedded ? 'hug' : 'match'),
+    width: options.width ?? Math.round(element?.offsetWidth ?? 240),
+    caption_inset: options.caption_inset ?? 8,
+    stage: Math.max(options.stage ?? figureStage, figureStage)
+  }
+  for (const [key, value] of Object.entries(values)) form.elements[key].value = value
+  form.elements.caption_rotate.checked = captionRotates({ ...options, anchor: caption.anchor })
+  delete form.elements.caption_rotate.dataset.touched
+  form.elements.stage.min = String(figureStage)
+  state.inspector.caption = { id: caption.id, values: Object.fromEntries(Object.entries(values).map(([key, value]) => [key, String(value)])), explicit: options }
+  syncCaptionEditor()
+}
+
+function syncCaptionEditor() {
+  const form = $('#caption-edit-form')
+  const embedded = form.elements.anchor.value.startsWith('embed-')
+  $('#caption-fixed-field').hidden = form.elements.caption_width.value !== 'fixed'
+  $('#caption-inset-label').textContent = embedded ? 'Inset (px)' : 'Gap (px)'
+  for (const button of form.querySelectorAll('[data-anchor]')) button.setAttribute('aria-pressed', String(button.dataset.anchor === form.elements.anchor.value))
+}
+
+function captionPatch() {
+  const form = $('#caption-edit-form'), current = state.inspector.caption, patch = {}
+  if (!current) return patch
+  const anchor = form.elements.anchor.value
+  if (anchor !== (optionsOf(objectById(current.id)).anchor ?? 'below-center')) patch.anchor = anchor
+  for (const key of ['caption_width', 'width', 'caption_inset', 'stage']) {
+    const value = form.elements[key].value.trim()
+    if (value === current.values[key]) continue
+    if (key === 'width' && form.elements.caption_width.value !== 'fixed') continue
+    if (key === 'caption_width') patch.caption_width = value
+    else patch[key] = value === '' ? null : Number(value)
+  }
+  if (patch.caption_width === 'fixed' && patch.width === undefined) patch.width = Number(form.elements.width.value)
+  // Match and hug fit the text, so a size left over from a fixed width or a resize is dropped.
+  if (form.elements.caption_width.value !== 'fixed')
+    for (const key of ['width', 'height']) if (current.explicit[key] != null) patch[key] = null
+  // Store caption_rotate only when it differs from the anchor's default.
+  const rotate = form.elements.caption_rotate.checked
+  const stored = rotate === captionRotates({ anchor }) ? null : rotate
+  if (stored !== (current.explicit.caption_rotate ?? null)) patch.caption_rotate = stored
+  return patch
+}
+
+// Live preview of the caption form. The original inline styles are kept so Cancel can put them back;
+// Apply re-renders the slide from the saved source, which replaces the previewed elements.
+let captionPreview = null
+
+function restoreCaptionPreview() {
+  if (!captionPreview) return
+  const { caption, styles, placeholder, overlay } = captionPreview
+  captionPreview = null
+  for (const [element, style] of styles) {
+    if (!element.isConnected) continue
+    if (style == null) element.removeAttribute('style')
+    else element.setAttribute('style', style)
+  }
+  if (placeholder?.isConnected) placeholder.replaceWith(caption)
+  overlay?.remove()
+  if (state.selected?.isConnected) moveable.updateRect()
+}
+
+// A caption shown in a panel's caption row has no anchor box of its own. To preview another anchor,
+// lift it into a temporary box laid over the image frame, turned the same way as the image.
+function liftCaption(caption, figure) {
+  const frame = frameOf(figure), parent = frame.offsetParent ?? frame.parentElement, css = getComputedStyle(frame)
+  const overlay = document.createElement('div'), wrapper = document.createElement('div')
+  overlay.className = 'caption-preview-overlay'
+  overlay.style.cssText = `position:absolute;left:${frame.offsetLeft}px;top:${frame.offsetTop}px;width:${frame.offsetWidth}px;height:${frame.offsetHeight}px;transform:${css.transform};transform-origin:${css.transformOrigin};container-type:inline-size;pointer-events:none;z-index:200`
+  wrapper.className = 'caption-anchor'
+  const placeholder = document.createComment('caption preview')
+  caption.before(placeholder)
+  wrapper.append(caption)
+  overlay.append(wrapper)
+  parent.append(overlay)
+  Object.assign(captionPreview, { placeholder, overlay })
+  return wrapper
+}
+
+function previewCaption() {
+  const current = state.inspector.caption, caption = current && objectById(current.id), figure = state.selected
+  if (!caption || figure?.dataset.editKind !== 'figure') return
+  if (captionPreview?.caption !== caption) {
+    restoreCaptionPreview()
+    captionPreview = { caption, styles: new Map(), placeholder: null, overlay: null }
+  }
+  const remember = element => { if (!captionPreview.styles.has(element)) captionPreview.styles.set(element, element.getAttribute('style')) }
+  const original = optionsOf(caption), draft = { ...original }
+  for (const [key, value] of Object.entries(captionPatch())) {
+    if (value === null) delete draft[key]
+    else draft[key] = value
+  }
+  const anchor = draft.anchor ?? 'below-center'
+  let wrapper = caption.closest('.caption-anchor')
+  const mode = anchor.startsWith('embed-') ? 'embed' : !wrapper && anchor === 'below-center' ? 'track' : 'outside'
+  if (!wrapper && mode !== 'track') wrapper = liftCaption(caption, figure)
+
+  remember(caption)
+  caption.setAttribute('style', captionPreview.styles.get(caption) ?? '')
+  const owned = ['width', 'max-width', 'margin-inline', 'height']
+  if (original.padding == null) owned.push('padding')
+  if (!original.align) owned.push('text-align')
+  for (const key of owned) caption.style.removeProperty(key)
+  for (const [key, value] of Object.entries(captionTextStyles(draft, mode))) caption.style.setProperty(key, value)
+  if (draft.caption_width === 'fixed' && draft.height) caption.style.height = `${draft.height}px`
+
+  if (wrapper) {
+    remember(wrapper)
+    const ratio = Number(getComputedStyle(figure).getPropertyValue('--crop-ratio')) || frameOf(figure).offsetWidth / Math.max(1, frameOf(figure).offsetHeight)
+    wrapper.setAttribute('style', captionAnchorCSS({ ...draft, anchor }, ratio, Number(optionsOf(figure).rotate ?? 0)))
+  }
+  moveable.updateRect()
+}
+
+function cancelCaptionEdit() {
+  restoreCaptionPreview()
+  captionEditing = null
+  refreshCaptions()
+  updateControls()
+}
+
+function freeCaptionPosition(caption) {
+  // Unlinked text is upright and free on the slide, so keep the centre of what is shown now.
+  const box = stageRect(caption), width = caption.offsetWidth, height = caption.offsetHeight
+  return { dx: round(box.left + box.width / 2 - width / 2), dy: round(box.top + box.height / 2 - height / 2), width: round(width) }
+}
+
+function unlinkCaption(id) {
+  const caption = objectById(id)
+  if (!editable() || !caption) return
+  const { dx, dy, width } = freeCaptionPosition(caption)
+  mutate('/api/edit', { id, patch: { caption_for: null, anchor: null, caption_width: null, caption_inset: null, caption_rotate: null, position: 'absolute', dx, dy, width } }, state.selected?.dataset.editId, 'Caption unlinked')
+}
+
+function freeAnchor(figureId) {
+  const used = new Set(captionsOf(figureId).map(caption => caption.anchor))
+  return captionAnchorOrder.find(anchor => !used.has(anchor))
+}
+
+function closeCaptionMenu() {
+  $('#caption-add-menu').hidden = true
+  $('#caption-add-toggle').setAttribute('aria-expanded', 'false')
+}
+
+function openCaptionMenu() {
+  const figure = state.selected
+  if (!editable() || figure?.dataset.editKind !== 'figure') return
+  const slide = Number(currentSection()?.dataset.sourceSlide ?? state.page + 1)
+  const candidates = (state.deck?.objects ?? []).filter(object => object.slide === slide && ['box', 'caption'].includes(object.kind) && object.contentEditable && !object.options?.caption_for && objectById(object.id))
+  const item = (label, value, title = label) => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.setAttribute('role', 'menuitem')
+    button.dataset.captionAdd = value
+    button.textContent = label
+    button.title = title
+    return button
+  }
+  const note = document.createElement('div')
+  note.className = 'caption-menu-note'
+  note.textContent = candidates.length ? 'Or link a text box on this slide' : 'No other text boxes on this slide'
+  $('#caption-add-menu').replaceChildren(item('New textbox', ''), note, ...candidates.map(object => item(captionText(object), object.id, `${object.id} · ${captionText(object)}`)))
+  $('#caption-add-menu').hidden = false
+  $('#caption-add-toggle').setAttribute('aria-expanded', 'true')
+  $('#caption-add-menu button')?.focus()
+}
+
+async function addCaption(textId) {
+  closeCaptionMenu()
+  const figure = state.selected
+  if (!editable() || figure?.dataset.editKind !== 'figure') return
+  const figureId = figure.dataset.editId, anchor = freeAnchor(figureId)
+  if (!anchor) { status('Every caption position on this image is in use.', 'error'); return }
+  if (!textId) {
+    const result = await mutate('/api/insert', { slide: Number(currentSection()?.dataset.sourceSlide ?? state.page + 1), kind: 'box', content: 'Caption', caption_for: figureId, anchor }, null, 'Caption added · start typing')
+    if (result && sourceObject(state.selected)?.contentEditable) { ui.text.focus(); ui.text.select(); ui.text.scrollIntoView({ block: 'nearest' }) }
+    return
+  }
+  captionEditing = textId
+  await mutate('/api/edit', { id: textId, patch: { caption_for: figureId, anchor, caption_width: anchor.startsWith('embed-') ? 'hug' : 'match', position: null, dx: null, dy: null, rotate: null, layer: null } }, figureId, 'Caption linked')
 }
 
 function startGesture(event, resizing) {
@@ -554,14 +880,16 @@ function startGesture(event, resizing) {
   const frame = frameOf(object)
   const rect = stageRect(frame)
   const shape = object.dataset.editKind === 'shape'
-  state.gesture = { object, id: object.dataset.editId, dx: options.dx ?? 0, dy: options.dy ?? 0, rotate: options.rotate ?? 0, left: rect.left, top: rect.top, width: shape ? frame.offsetWidth : rect.width, height: shape ? frame.offsetHeight : rect.height, pointerStart: [event.clientX, event.clientY], patch: null }
+  const turned = Number(options.rotate ?? 0) !== 0
+  const frameSized = shape || turned
+  state.gesture = { object, id: object.dataset.editId, dx: options.dx ?? 0, dy: options.dy ?? 0, rotate: options.rotate ?? 0, left: rect.left, top: rect.top, width: frameSized ? frame.offsetWidth : rect.width, height: frameSized ? frame.offsetHeight : rect.height, pointerStart: [event.clientX, event.clientY], patch: null }
   state.alt = !!event.inputEvent?.altKey
   updateSnapping()
   updateHistory()
   updateControls()
   if (resizing) {
     event.set([state.gesture.width, state.gesture.height])
-    event.setOrigin(shape ? ['50%', '50%'] : ['0%', '0%'])
+    event.setOrigin(frameSized ? ['50%', '50%'] : ['0%', '0%'])
     event.dragStart?.set([0, 0])
   } else event.set([0, 0])
 }
@@ -586,7 +914,9 @@ function preview(patch, object = state.selected) {
   if (!object) return
   const options = optionsOf(object)
   if (patch.dx !== undefined || patch.dy !== undefined || patch.rotate !== undefined) {
-    object.style.transform = `translate(${patch.dx ?? options.dx ?? 0}px, ${patch.dy ?? options.dy ?? 0}px)${object.dataset.editKind === 'shape' ? ` rotate(${patch.rotate ?? options.rotate ?? 0}deg)` : ''}`
+    const angle = patch.rotate ?? options.rotate ?? 0
+    const turn = object.dataset.editKind === 'shape' || angle ? ` rotate(${angle}deg)` : ''
+    object.style.transform = `translate(${patch.dx ?? options.dx ?? 0}px, ${patch.dy ?? options.dy ?? 0}px)${turn}`
   }
   if (patch.width !== undefined) {
     object.style.width = `${patch.width}px`
@@ -596,11 +926,68 @@ function preview(patch, object = state.selected) {
   if (patch.height !== undefined && patch.height !== null) object.style.height = `${patch.height}px`
 }
 
+// Where a caption's centre would sit at each anchor, in slide pixels. Outside anchors clear the
+// image's rotated bounding box; embedded anchors turn with the image.
+function nearestAnchor(caption) {
+  const figure = objectById(caption.dataset.captionFor)
+  if (!figure) return null
+  const frame = frameOf(figure), box = stageRect(frame), cx = box.left + box.width / 2, cy = box.top + box.height / 2
+  const width = frame.offsetWidth, height = frame.offsetHeight, angle = (optionsOf(figure).rotate ?? 0) * Math.PI / 180
+  const cos = Math.cos(angle), sin = Math.sin(angle)
+  const boundsWidth = width * Math.abs(cos) + height * Math.abs(sin), boundsHeight = width * Math.abs(sin) + height * Math.abs(cos)
+  const rect = stageRect(caption), px = rect.left + rect.width / 2, py = rect.top + rect.height / 2
+  const cw = caption.offsetWidth, ch = caption.offsetHeight, options = optionsOf(caption), inset = options.caption_inset ?? 8
+  const used = new Set(captionsOf(figure.dataset.editId).filter(other => other.id !== caption.dataset.editId).map(other => other.anchor))
+  const turn = (lx, ly) => [cx + lx * cos - ly * sin, cy + lx * sin + ly * cos]
+  let best = null
+  for (const anchor of captionAnchorOrder) {
+    if (used.has(anchor)) continue
+    const [where, ...rest] = anchor.split('-'), side = rest.at(-1), rotates = captionRotates({ caption_rotate: options.caption_rotate, anchor })
+    // Direction from the anchor point to the caption centre, in caption widths and heights.
+    const fx = side === 'left' ? 0.5 : side === 'right' ? -0.5 : 0
+    let x, y
+    if (where === 'embed') {
+      const fy = rest[0] === 'top' ? 0.5 : rest[0] === 'bottom' ? -0.5 : 0
+      const lx = side === 'left' ? -width / 2 + inset : side === 'right' ? width / 2 - inset : 0
+      const ly = rest[0] === 'top' ? -height / 2 + inset : rest[0] === 'bottom' ? height / 2 - inset : 0
+      if (rotates) [x, y] = turn(lx + fx * cw, ly + fy * ch)
+      else [x, y] = turn(lx, ly), x += fx * cw, y += fy * ch
+    } else if (rotates) {
+      const fy = where === 'below' ? 0.5 : -0.5
+      const lx = side === 'left' ? -width / 2 : side === 'right' ? width / 2 : 0
+      const ly = where === 'below' ? height / 2 + inset : -height / 2 - inset
+      ;[x, y] = turn(lx + fx * cw, ly + fy * ch)
+    } else {
+      x = side === 'left' ? cx - boundsWidth / 2 + cw / 2 : side === 'right' ? cx + boundsWidth / 2 - cw / 2 : cx
+      y = where === 'below' ? cy + boundsHeight / 2 + inset + ch / 2 : cy - boundsHeight / 2 - inset - ch / 2
+    }
+    const distance = Math.hypot(px - x, py - y)
+    if (!best || distance < best.distance) best = { anchor, distance }
+  }
+  return best?.anchor ?? null
+}
+
+async function finishCaptionGesture(gesture) {
+  const { object, id, patch } = gesture
+  if (patch.width !== undefined) return save({ width: patch.width, caption_width: 'fixed', ...(patch.height != null ? { height: patch.height } : {}) }, id)
+  const anchor = nearestAnchor(object)
+  if (anchor && anchor !== object.dataset.anchor) return save({ anchor }, id)
+  object.style.transform = ''
+  moveable.updateRect()
+  updateHistory(); updateControls()
+  status(`Caption stays ${anchorLabel(object.dataset.anchor).toLowerCase()}`)
+}
+
 async function finishGesture() {
   const gesture = state.gesture
   state.gesture = null
   if (!gesture?.patch) { updateHistory(); updateControls(); return }
-  if (gesture.group) await mutate('/api/batch', { edits: gesture.group.map(item => ({ id: item.id, patch: item.patch })) }, gesture.group.map(item => item.id))
+  if (!gesture.group && isLinkedCaption(gesture.object) && gesture.patch.rotate === undefined) return finishCaptionGesture(gesture)
+  if (gesture.group) {
+    const edits = gesture.group.filter(item => !isLinkedCaption(item.object)).map(item => ({ id: item.id, patch: item.patch }))
+    if (edits.length) await mutate('/api/batch', { edits }, gesture.group.map(item => item.id))
+    else await render(state.deck, gesture.group.map(item => item.id))
+  }
   else await save(gesture.patch, gesture.id)
 }
 
@@ -614,7 +1001,7 @@ const moveable = new Moveable(ui.stage, {
 const cropEditor = createCropEditor({
   stage: ui.stage,
   getScale: () => state.scale,
-  rectOf: stageRect,
+  rectOf: unrotatedFrameRect,
   onActiveChange(active) {
     state.cropping = active
     $('#crop-session').hidden = !active
@@ -636,7 +1023,7 @@ const cropEditor = createCropEditor({
     preview({ width }, object)
     const image = frame.querySelector('img')
     Object.assign(image.style, { width: `${10000 / crop[2]}%`, height: `${10000 / crop[3]}%`, left: `${-100 * crop[0] / crop[2]}%`, top: `${-100 * crop[1] / crop[3]}%` })
-    const current = stageRect(frame)
+    const current = unrotatedFrameRect(frame)
     await save({ crop, width, height: null, dx: round((options.dx ?? 0) + rect.left - current.left), dy: round((options.dy ?? 0) + rect.top - current.top) }, object.dataset.editId)
   },
   onCancel(message = 'Crop cancelled') {
@@ -668,7 +1055,7 @@ moveable.on('resize', event => {
   const gesture = state.gesture
   if (!gesture) return
   gesture.patch = { dx: gesture.dx, dy: gesture.dy, width: round(Math.max(1, event.width)), height: gesture.object.dataset.editKind === 'figure' ? null : round(Math.max(1, event.height)) }
-  if (gesture.object.dataset.editKind === 'shape') {
+  if (gesture.object.dataset.editKind === 'shape' || Number(gesture.rotate || 0) !== 0) {
     gesture.patch.dx = round(gesture.dx + event.drag.beforeTranslate[0])
     gesture.patch.dy = round(gesture.dy + event.drag.beforeTranslate[1])
     preview(gesture.patch, gesture.object)
@@ -686,7 +1073,7 @@ moveable.on('resize', event => {
 })
 moveable.on('resizeEnd', finishGesture)
 moveable.on('rotateStart', event => {
-  if (!editable() || state.nudge || state.selected.dataset.editKind !== 'shape') return false
+  if (!editable() || state.nudge || !canRotate(state.selected)) return false
   const object = state.selected
   const options = optionsOf(object)
   state.gesture = { object, id: object.dataset.editId, patch: null }
@@ -754,10 +1141,21 @@ ui.geometry.addEventListener('submit', event => {
   event.preventDefault()
   if (!editable()) return
   const patch = {}
-  for (const key of ['dx', 'dy', 'width', 'height']) {
+  for (const key of ['dx', 'dy', 'width', 'height', 'rotate']) {
     if (state.selected.dataset.editKind === 'figure' && key === 'height') continue
+    if (key === 'rotate' && state.inspector.geometry.rotate === undefined) continue
+    if (isLinkedCaption(state.selected) && ['dx', 'dy', 'rotate'].includes(key)) continue
     const value = ui.geometry.elements[key].value
     if (value !== state.inspector.geometry[key]) patch[key] = value === '' ? null : Number(value)
+  }
+  if (isLinkedCaption(state.selected)) {
+    if (typeof patch.width === 'number' || typeof patch.height === 'number') {
+      patch.caption_width = 'fixed'
+      patch.width ??= round(state.selected.offsetWidth)
+    }
+    if (ui.geometry.elements.font.value !== state.inspector.font) patch.font = ui.geometry.elements.font.value === '' ? null : Number(ui.geometry.elements.font.value)
+    if (Object.keys(patch).length) save(patch)
+    return
   }
   if (isText(state.selected) && ui.geometry.elements.font.value !== state.inspector.font) patch.font = ui.geometry.elements.font.value === '' ? null : Number(ui.geometry.elements.font.value)
   if (state.selected.dataset.editKind === 'figure' && patch.width !== undefined) patch.height = null
@@ -775,7 +1173,7 @@ ui.styles.addEventListener('submit', event => {
   if (Object.keys(patch).length) saveFormatting(patch)
   else status('Text style is unchanged')
 })
-$('#reset-text-style').addEventListener('click', () => { if (textSelection()) saveFormatting(Object.fromEntries(['font', ...textStyleKeys].map(key => [key, null]))) })
+$('#reset-text-style').addEventListener('click', () => { if (textSelection()) saveFormatting(Object.fromEntries(['font', ...textStyleKeys, ...textFormatKeys].map(key => [key, null]))) })
 ui.content.addEventListener('submit', event => {
   event.preventDefault()
   if (!editable() || !sourceObject(state.selected)?.contentEditable || $('#save-content').disabled) return
@@ -798,21 +1196,139 @@ $('#keep-content').addEventListener('click', () => {
   refreshDraftNotice()
   updateControls()
 })
-const formats = { bold: ['**', '**'], italic: ['*', '*'], underline: ['<u>', '</u>'], strike: ['~~', '~~'], code: ['`', '`'] }
+const formats = { bold: ['**', '**'], italic: ['*', '*'], underline: ['<u>', '</u>'], strike: ['~~', '~~'], sup: ['<sup>', '</sup>'], sub: ['<sub>', '</sub>'], code: ['`', '`'] }
+function wrapSelectedWords(open, close) {
+  if (!editable() || ui.text.disabled) return
+  const start = ui.text.selectionStart
+  const end = ui.text.selectionEnd
+  const selected = ui.text.value.slice(start, end)
+  ui.text.setRangeText(`${open}${selected}${close}`, start, end, 'select')
+  ui.text.focus()
+  ui.text.setSelectionRange(start + open.length, start + open.length + selected.length)
+  rememberTextDraft()
+}
 for (const button of document.querySelectorAll('[data-format]')) {
   button.addEventListener('mousedown', event => event.preventDefault())
-  button.addEventListener('click', () => {
-    if (!editable() || ui.text.disabled) return
-    const [open, close] = formats[button.dataset.format]
-    const start = ui.text.selectionStart
-    const end = ui.text.selectionEnd
-    const selected = ui.text.value.slice(start, end)
-    ui.text.setRangeText(`${open}${selected}${close}`, start, end, 'select')
-    ui.text.focus()
-    ui.text.setSelectionRange(start + open.length, start + open.length + selected.length)
-    rememberTextDraft()
-  })
+  button.addEventListener('click', () => wrapSelectedWords(...formats[button.dataset.format]))
 }
+const wordsSelected = () => editingWords && !ui.text.disabled && ui.text.selectionEnd > ui.text.selectionStart
+function syncWordFormats() {
+  for (const button of ui.styles.querySelectorAll('[data-word-format]')) button.disabled = state.busy || state.conflict || state.invalid || state.cropping || state.presenting || multiple() || !wordsSelected()
+}
+for (const button of ui.styles.querySelectorAll('[data-word-format]')) {
+  button.addEventListener('mousedown', event => event.preventDefault())
+  button.addEventListener('click', () => { if (wordsSelected()) wrapSelectedWords(...formats[button.dataset.wordFormat]) })
+}
+for (const type of ['select', 'keyup', 'mouseup', 'input', 'blur']) ui.text.addEventListener(type, () => syncWordFormats())
+document.addEventListener('selectionchange', () => syncWordFormats())
+
+function syncSegments() {
+  for (const button of document.querySelectorAll('[data-field]')) {
+    const field = button.closest('form').elements[button.dataset.field]
+    button.setAttribute('aria-pressed', String(field.dataset.mixed !== 'true' && field.value === button.dataset.value))
+    button.disabled = field.disabled
+  }
+}
+for (const button of document.querySelectorAll('[data-field]')) button.addEventListener('click', () => {
+  const field = button.closest('form').elements[button.dataset.field]
+  if (field.disabled || field.value === button.dataset.value && field.dataset.mixed !== 'true') return
+  field.value = button.dataset.value
+  field.dataset.mixed = 'false'
+  syncSegments()
+  field.dispatchEvent(new Event('change', { bubbles: true }))
+})
+
+function stepFontSize(direction) {
+  if (!editable() || !textSelection()) return
+  const edits = state.selection.map(object => ({ id: object.dataset.editId, patch: { font: nextFontSize(textStyles(object).font, direction) } })).filter(edit => edit.patch.font)
+  if (!edits.length) return
+  if (multiple()) batchPositions(edits, 'Font size changed')
+  else save(edits[0].patch)
+}
+$('#font-grow').addEventListener('click', () => stepFontSize(1))
+$('#font-shrink').addEventListener('click', () => stepFontSize(-1))
+
+function saveLineHeight(text) {
+  if (!editable() || !textSelection()) return
+  const value = text.trim(), current = state.inspector.format?.line_height
+  if (value === '') return saveFormatting({ line_height: null })
+  const number = Number(value)
+  if (!Number.isFinite(number) || number < 0.5 || number > 5) {
+    lineHeightInput.value = lineHeightInput.dataset.mixed === 'true' ? '' : lineHeightText(current)
+    return status('Line spacing must be from 0.5 to 5.', 'error')
+  }
+  if (lineHeightInput.dataset.mixed !== 'true' && Math.abs(number - Number(current)) < 1e-9) return
+  saveFormatting({ line_height: Number(number.toFixed(4)) })
+}
+lineHeightInput.addEventListener('change', event => {
+  event.stopPropagation()
+  saveLineHeight(lineHeightInput.value)
+})
+lineHeightInput.addEventListener('keydown', event => {
+  if (event.key === 'Enter') { event.preventDefault(); lineHeightInput.blur(); return }
+  if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return
+  event.preventDefault()
+  const step = (event.shiftKey ? 0.01 : 0.1) * (event.key === 'ArrowUp' ? 1 : -1)
+  const base = Number(lineHeightInput.value || state.inspector.format?.line_height || 1)
+  const next = Math.min(5, Math.max(0.5, Math.round((base + step) * 100) / 100))
+  lineHeightInput.value = lineHeightText(next)
+  saveLineHeight(lineHeightInput.value)
+})
+document.addEventListener('keydown', event => {
+  if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || !['Period', 'Comma'].includes(event.code)) return
+  if (state.presenting || !textSelection() || event.target.closest('dialog[open], #source-pane')) return
+  event.preventDefault()
+  stepFontSize(event.code === 'Period' ? 1 : -1)
+})
+
+function paddingPatch() {
+  const fields = ui.format.elements
+  if (!$('#padding-each').checked) {
+    const value = fields.padding_all.value.trim()
+    return value === '' ? null : Number(value)
+  }
+  const sides = paddingSides.map(side => fields[`padding_${side}`].value.trim())
+  return sides.every(value => value === '') ? null : sides.map(value => value === '' ? 0 : Number(value))
+}
+ui.format.addEventListener('submit', event => event.preventDefault())
+ui.format.elements.background_opacity.addEventListener('input', event => {
+  const opacity = Number(event.target.value), colour = ui.format.elements.background.value
+  $('#background-opacity-value').textContent = `${opacity}%`
+  if (!/^#[0-9a-f]{6}$/i.test(colour)) return
+  const [r, g, b] = [1, 3, 5].map(i => Number.parseInt(colour.slice(i, i + 2), 16))
+  for (const object of state.selection) if (isText(object)) object.style.backgroundColor = `rgba(${r}, ${g}, ${b}, ${opacity / 100})`
+})
+ui.format.addEventListener('keydown', event => {
+  if (event.key === 'Enter' && event.target.matches('input[type="number"]')) { event.preventDefault(); event.target.blur() }
+})
+ui.format.addEventListener('change', event => {
+  let field = event.target
+  if (field.id === 'padding-each') {
+    const fields = ui.format.elements
+    $('#padding-sides').hidden = !field.checked
+    fields.padding_all.closest('label').hidden = field.checked
+    if (field.checked) {
+      for (const side of paddingSides) if (fields[`padding_${side}`].value === '') fields[`padding_${side}`].value = fields.padding_all.value
+      return
+    }
+    fields.padding_all.value = fields.padding_top.value
+    if (editable() && textSelection() && paddingSides.some(side => fields[`padding_${side}`].value !== fields.padding_top.value)) saveFormatting({ padding: paddingPatch() })
+    return
+  }
+  if (!editable() || !textSelection()) return
+  if (field.dataset.presetFor) {
+    if (field.value === 'custom') { ui.format.elements.line_height.focus(); return }
+    field = ui.format.elements.line_height
+    field.value = event.target.value
+  }
+  const name = field.name, value = field.value.trim()
+  if (!name || value === state.inspector.format?.[name]) return
+  if (name.startsWith('padding_')) return saveFormatting({ padding: paddingPatch() })
+  if (name === 'color') return saveFormatting({ color: value || null })
+  if (name === 'background') return saveFormatting({ background: value === 'none' || !value ? null : value })
+  if (name === 'background_opacity') return saveFormatting({ background_opacity: Number(value) === 100 ? null : Number(value) })
+  saveFormatting({ [name]: value === '' ? null : ['caps', 'valign'].includes(name) ? value : Number(value) })
+})
 $('#stage-form').addEventListener('submit', event => {
   event.preventDefault()
   if (editable()) save({ stage: $('#object-stage').value === '' ? null : Number($('#object-stage').value) })
@@ -855,13 +1371,96 @@ ui.shape.addEventListener('change', event => {
   state.inspector.shapeDirty.add(event.target.name)
   event.target.dataset.mixed = 'false'
 })
+function askCaptionDeletion(count) {
+  const dialog = $('#caption-delete-dialog')
+  $('#caption-delete-message').textContent = `It has ${count === 1 ? 'a caption' : `${count} captions`}. Delete ${count === 1 ? 'it' : 'them'} too, or keep ${count === 1 ? 'it as a text box' : 'them as text boxes'} where ${count === 1 ? 'it is' : 'they are'}?`
+  if (dialog.open) return Promise.resolve('cancel')
+  // Resolve from the submitting button, not the close event, which fires a task later.
+  return new Promise(resolve => {
+    const form = dialog.querySelector('form')
+    const finish = value => { form.removeEventListener('submit', submitted); dialog.removeEventListener('cancel', cancelled); resolve(value) }
+    const submitted = event => finish(event.submitter?.value ?? 'cancel')
+    const cancelled = () => finish('cancel')
+    form.addEventListener('submit', submitted)
+    dialog.addEventListener('cancel', cancelled)
+    dialog.showModal()
+    dialog.querySelector('button[value="keep"]').focus()
+  })
+}
 async function deleteObject() {
   if (multiple()) { status('Select one object to delete it.'); return }
   if (editable() && (['shape', 'figure'].includes(state.selected.dataset.editKind) || sourceObject(state.selected)?.contentEditable)) {
     const id = state.selected.dataset.editId
-    if (await mutate('/api/delete', { id }, null, 'Object deleted')) textDrafts.delete(id)
+    const captions = state.selected.dataset.editKind === 'figure' ? captionsOf(id) : []
+    const body = { id }
+    if (captions.length) {
+      const choice = await askCaptionDeletion(captions.length)
+      if (!['delete', 'keep'].includes(choice) || !editable()) return
+      body.captions = choice
+      if (choice === 'keep') body.positions = Object.fromEntries(captions.map(caption => objectById(caption.id)).filter(Boolean).map(caption => [caption.dataset.editId, freeCaptionPosition(caption)]))
+    }
+    if (await mutate('/api/delete', body, null, 'Object deleted')) {
+      textDrafts.delete(id)
+      if (body.captions === 'delete') for (const caption of captions) textDrafts.delete(caption.id)
+    }
   }
 }
+$('#caption-add-toggle').addEventListener('click', () => $('#caption-add-menu').hidden ? openCaptionMenu() : closeCaptionMenu())
+$('#caption-add-menu').addEventListener('click', event => {
+  const button = event.target.closest('[data-caption-add]')
+  if (button) addCaption(button.dataset.captionAdd)
+})
+$('#caption-add-menu').addEventListener('keydown', event => {
+  const items = [...$('#caption-add-menu').querySelectorAll('button')], index = items.indexOf(document.activeElement)
+  if (event.key === 'Escape') { event.preventDefault(); closeCaptionMenu(); $('#caption-add-toggle').focus() }
+  else if (['ArrowDown', 'ArrowUp'].includes(event.key)) { event.preventDefault(); items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus() }
+  event.stopPropagation()
+})
+document.addEventListener('pointerdown', event => { if (!event.target.closest('.caption-add')) closeCaptionMenu() })
+$('#caption-list').addEventListener('click', event => {
+  const item = event.target.closest('[data-caption-id]')
+  if (!item) return
+  const action = event.target.closest('[data-caption-action]')?.dataset.captionAction
+  if (action === 'unlink') { if (captionEditing === item.dataset.captionId) captionEditing = null; unlinkCaption(item.dataset.captionId); return }
+  if (action === 'edit') {
+    captionEditing = captionEditing === item.dataset.captionId ? null : item.dataset.captionId
+    refreshCaptions()
+    updateControls()
+    return
+  }
+  const caption = objectById(item.dataset.captionId)
+  if (caption && canMutate()) select(caption)
+})
+$('#caption-edit-form').addEventListener('click', event => {
+  const button = event.target.closest('[data-anchor]')
+  if (!button || button.disabled) return
+  const form = $('#caption-edit-form'), rotate = form.elements.caption_rotate
+  form.elements.anchor.value = button.dataset.anchor
+  if (!rotate.dataset.touched) rotate.checked = captionRotates({ caption_rotate: state.inspector.caption?.explicit.caption_rotate, anchor: button.dataset.anchor })
+  syncCaptionEditor()
+  previewCaption()
+})
+function captionFormChanged(event) {
+  if (event.target.name === 'caption_rotate') event.target.dataset.touched = 'true'
+  syncCaptionEditor()
+  previewCaption()
+}
+$('#caption-edit-form').addEventListener('input', captionFormChanged)
+$('#caption-edit-form').addEventListener('change', captionFormChanged)
+$('#caption-edit-form').addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return
+  event.preventDefault(); event.stopPropagation()
+  cancelCaptionEdit()
+})
+$('#caption-edit-form').addEventListener('submit', event => {
+  event.preventDefault()
+  const current = state.inspector.caption
+  if (!editable() || !current) return
+  const patch = captionPatch()
+  if (!Object.keys(patch).length) { status('Caption is unchanged'); return }
+  mutate('/api/edit', { id: current.id, patch }, state.selected.dataset.editId, 'Caption updated')
+})
+$('#caption-edit-close').addEventListener('click', cancelCaptionEdit)
 $('#delete-shape').addEventListener('click', deleteObject)
 $('#delete-text').addEventListener('click', deleteObject)
 $('#delete-image').addEventListener('click', deleteObject)
@@ -925,7 +1524,7 @@ document.addEventListener('keydown', event => {
   }
   if (event.key === 'Escape' && !state.gesture && !state.nudge) select(null)
   if (['Delete', 'Backspace'].includes(event.key) && (['shape', 'figure'].includes(state.selected?.dataset.editKind) || sourceObject(state.selected)?.contentEditable) && !state.gesture && !state.nudge) { event.preventDefault(); deleteObject(); return }
-  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key) || !editable() || state.gesture || multiple()) return
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key) || !editable() || state.gesture || multiple() || isLinkedCaption(state.selected)) return
   event.preventDefault()
   const options = optionsOf(state.selected)
   if (!state.nudge) state.nudge = { id: state.selected.dataset.editId, patch: { dx: options.dx ?? 0, dy: options.dy ?? 0 } }
@@ -1111,7 +1710,8 @@ async function loadShapes() {
 let editingWords = false
 ui.text.addEventListener('focus', () => { editingWords = true })
 document.addEventListener('focusin', event => {
-  if (!event.target.closest('#content-form, #style-form')) editingWords = false
+  if (!event.target.closest('#content-form, #style-form, #colour-picker')) editingWords = false
+  syncWordFormats()
 })
 for (const toggle of ui.styles.querySelectorAll('.format-toggle')) toggle.addEventListener('mousedown', event => event.preventDefault())
 ui.styles.addEventListener('change', event => {
@@ -1121,7 +1721,11 @@ ui.styles.addEventListener('change', event => {
     if (textStyleKeys.includes(field.name)) saveFormatting({ [field.name]: field.type === 'checkbox' ? field.checked : field.value.trim() || null })
     return
   }
-  if (editingWords && formats[field.name] && ui.text.selectionEnd > ui.text.selectionStart) {
+  if (field.name === 'highlight' && field.value !== 'none' && /^#[0-9a-f]{6}$/i.test(field.value) && wordsSelected()) {
+    wrapSelectedWords(`<mark style="background:${field.value.toLowerCase()}">`, '</mark>')
+    field.value = state.inspector.styles.highlight
+    colourPicker.sync()
+  } else if (editingWords && formats[field.name] && ui.text.selectionEnd > ui.text.selectionStart) {
     const button = document.querySelector(`[data-format="${field.name}"]`)
     button.click()
     field.checked = state.inspector.styles[field.name]
@@ -1146,7 +1750,9 @@ function batchPositions(edits, message = 'Selection arranged') {
 }
 function alignSelection(direction) {
   if (!editable()) return
-  const selected = state.selection
+  // Captions follow their image, so alignment uses the image's own frame.
+  const selected = state.selection.filter(object => !isLinkedCaption(object))
+  if (!selected.length) { status('Captions follow their image. Align the image instead.'); return }
   let bounds
   const target = $('#align-target').value
   if (target === 'slide') bounds = { left: 0, top: 0, width: 1280, height: 720 }
@@ -1167,7 +1773,8 @@ function distributeSelection(direction) {
   const vertical = direction === 'vertical', position = vertical ? 'top' : 'left', size = vertical ? 'height' : 'width', offset = vertical ? 'dy' : 'dx'
   const centers = $('#distribution-mode').value === 'centers'
   const anchor = rect => rect[position] + (centers ? rect[size] / 2 : 0)
-  const items = state.selection.map(object => ({ object, rect: stageRect(frameOf(object)) })).sort((a, b) => anchor(a.rect) - anchor(b.rect))
+  const items = state.selection.filter(object => !isLinkedCaption(object)).map(object => ({ object, rect: stageRect(frameOf(object)) })).sort((a, b) => anchor(a.rect) - anchor(b.rect))
+  if (items.length < 3) { status('Captions follow their images. Select 3+ other objects to distribute.'); return }
   if (centers) {
     const first = anchor(items[0].rect), step = (anchor(items.at(-1).rect) - first) / (items.length - 1)
     const edits = items.map(({ object, rect }, index) => ({ id: object.dataset.editId, patch: { [offset]: round((optionsOf(object)[offset] ?? 0) + first + index * step - anchor(rect)) } }))
@@ -1469,6 +2076,9 @@ const colourPicker = createColourPicker({
     return appearance && appearance !== 'inherit' ? appearance : state.deck?.design?.theme?.appearance ?? 'light'
   }
 })
+const fontPicker = createFontPicker({ getDeck: () => state.deck, toolbarInput: ui.styles.elements.font_family, toolbarButton: $('#font-picker-button') })
+createSizeMenu({ input: ui.geometry.elements.font, button: $('#font-size-menu-button') })
+createSizeMenu({ input: lineHeightInput, button: $('#line-height-menu-button'), values: [1, 1.15, 1.5, 2, 2.5, 3], id: 'line-height-menu', label: 'Line spacing presets', format: lineHeightText })
 
 
 await loadShapes()
