@@ -10,6 +10,7 @@ npm run test:browser
 npm run test:gui
 npm run test:arrangement
 npm run test:theme-preview
+npm run test:pinning
 npm run test:titles
 npm run test:export
 npm run test:media

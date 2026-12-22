@@ -247,7 +247,7 @@ A free annotation.
 :::
 ```
 
-Free objects leave the main layout flow. Moving a normal panel object keeps its panel membership and reserves its original flow space. Large manual offsets can move it outside the panel or slide. After a substantial content change, **Reset layout offsets** returns a layout object to its automatic position. The corresponding action for a free object moves it to its origin.
+Free objects leave the main layout flow. Moving a normal panel object keeps its panel membership and reserves its original flow space. Resizing one keeps the other objects where they appear: the change in reserved space is absorbed by their offsets, and one undo puts them all back. Large manual offsets can move it outside the panel or slide. After a substantial content change, **Reset layout offsets** returns a layout object to its automatic position. The corresponding action for a free object moves it to its origin.
 
 Shared geometry options are `dx`, `dy`, `width`, `height`, `stage`, and `layer`, subject to each object kind. Width/height range from 1 to 10000, and offsets from −10000 to 10000. Figures derive height instead. `layer` is an integer from −99 to 99; higher values draw above lower ones within their stacking context. The inspector offers **To front**, **Forward**, **Backward**, and **To back**. Each move is saved to Markdown and is one undo operation.
 

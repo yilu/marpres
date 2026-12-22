@@ -547,6 +547,51 @@ function refreshInspector() {
   if (figure) ['left', 'top', 'width', 'height'].forEach((key, index) => { ui.crop.elements[key].value = (options.crop ?? [0, 0, 100, 100])[index] })
 }
 
+function flowPeers(object) {
+  if (!object || isFree(object)) return []
+  // Nested editable objects travel with their parent. Pinning both would shift the child twice.
+  return [...currentSlide()?.querySelectorAll('.editable-object') ?? []].filter(peer => {
+    if (peer === object || object.contains(peer) || peer.contains(object)) return false
+    const host = peer.parentElement?.closest('.editable-object')
+    return !host || host === object
+  }).map(peer => {
+    const rect = stageRect(frameOf(peer))
+    const options = optionsOf(peer)
+    return { object: peer, id: peer.dataset.editId, left: rect.left, top: rect.top, dx: options.dx ?? 0, dy: options.dy ?? 0 }
+  })
+}
+
+function measurePeerEdits(peers) {
+  if (!peers?.length) return []
+  for (const peer of peers) preview({ dx: peer.dx, dy: peer.dy }, peer.object)
+  const edits = []
+  for (const peer of peers) {
+    const now = stageRect(frameOf(peer.object))
+    const dx = round(peer.dx + peer.left - now.left)
+    const dy = round(peer.dy + peer.top - now.top)
+    const movedX = Math.abs(dx - peer.dx) >= 0.05
+    const movedY = Math.abs(dy - peer.dy) >= 0.05
+    if (!movedX && !movedY) continue
+    const patch = { ...(movedX ? { dx } : {}), ...(movedY ? { dy } : {}) }
+    preview(patch, peer.object)
+    edits.push({ id: peer.id, patch })
+  }
+  return edits
+}
+
+function pinFlowPeers(gesture) {
+  const edits = measurePeerEdits(gesture.peers)
+  gesture.group = edits.length ? [{ id: gesture.id, patch: gesture.patch }, ...edits] : null
+}
+
+function savePinningPeers(object, patch, peers) {
+  const id = object?.dataset.editId
+  if (!id || !Object.keys(patch).length) return
+  const edits = measurePeerEdits(peers)
+  if (edits.length) return mutate('/api/batch', { edits: [{ id, patch }, ...edits] }, id)
+  return save(patch, id)
+}
+
 function startGesture(event, resizing) {
   if (!editable() || state.nudge || multiple() || state.space || state.panning) return false
   const object = state.selected
@@ -554,7 +599,7 @@ function startGesture(event, resizing) {
   const frame = frameOf(object)
   const rect = stageRect(frame)
   const shape = object.dataset.editKind === 'shape'
-  state.gesture = { object, id: object.dataset.editId, dx: options.dx ?? 0, dy: options.dy ?? 0, rotate: options.rotate ?? 0, left: rect.left, top: rect.top, width: shape ? frame.offsetWidth : rect.width, height: shape ? frame.offsetHeight : rect.height, pointerStart: [event.clientX, event.clientY], patch: null }
+  state.gesture = { object, id: object.dataset.editId, dx: options.dx ?? 0, dy: options.dy ?? 0, rotate: options.rotate ?? 0, left: rect.left, top: rect.top, width: shape ? frame.offsetWidth : rect.width, height: shape ? frame.offsetHeight : rect.height, pointerStart: [event.clientX, event.clientY], patch: null, peers: resizing ? flowPeers(object) : null }
   state.alt = !!event.inputEvent?.altKey
   updateSnapping()
   updateHistory()
@@ -637,7 +682,8 @@ const cropEditor = createCropEditor({
     const image = frame.querySelector('img')
     Object.assign(image.style, { width: `${10000 / crop[2]}%`, height: `${10000 / crop[3]}%`, left: `${-100 * crop[0] / crop[2]}%`, top: `${-100 * crop[1] / crop[3]}%` })
     const current = stageRect(frame)
-    await save({ crop, width, height: null, dx: round((options.dx ?? 0) + rect.left - current.left), dy: round((options.dy ?? 0) + rect.top - current.top) }, object.dataset.editId)
+    const peers = flowPeers(object)
+    await savePinningPeers(object, { crop, width, height: null, dx: round((options.dx ?? 0) + rect.left - current.left), dy: round((options.dy ?? 0) + rect.top - current.top) }, peers)
   },
   onCancel(message = 'Crop cancelled') {
     refreshInspector()
@@ -672,6 +718,7 @@ moveable.on('resize', event => {
     gesture.patch.dx = round(gesture.dx + event.drag.beforeTranslate[0])
     gesture.patch.dy = round(gesture.dy + event.drag.beforeTranslate[1])
     preview(gesture.patch, gesture.object)
+    pinFlowPeers(gesture)
     return
   }
   // A width change can recenter the authored flex/grid anchor. Measure the new
@@ -683,6 +730,9 @@ moveable.on('resize', event => {
   gesture.patch.dx = round(gesture.dx + left - current.left)
   gesture.patch.dy = round(gesture.dy + top - current.top)
   preview(gesture.patch, gesture.object)
+  // The new width and height change this box's reserved flow space. Put the
+  // other objects back where they were; their offsets absorb the shift.
+  pinFlowPeers(gesture)
 })
 moveable.on('resizeEnd', finishGesture)
 moveable.on('rotateStart', event => {
@@ -761,6 +811,18 @@ ui.geometry.addEventListener('submit', event => {
   }
   if (isText(state.selected) && ui.geometry.elements.font.value !== state.inspector.font) patch.font = ui.geometry.elements.font.value === '' ? null : Number(ui.geometry.elements.font.value)
   if (state.selected.dataset.editKind === 'figure' && patch.width !== undefined) patch.height = null
+  const object = state.selected
+  if ((patch.width !== undefined || patch.height !== undefined) && !isFree(object)) {
+    const peers = flowPeers(object)
+    if (patch.width === null) {
+      object.style.width = ''
+      object.style.maxWidth = ''
+    } else if (patch.width !== undefined) preview({ width: patch.width }, object)
+    if (patch.height === null) object.style.height = ''
+    else if (patch.height !== undefined) object.style.height = `${patch.height}px`
+    savePinningPeers(object, patch, peers)
+    return
+  }
   save(patch)
 })
 ui.styles.addEventListener('submit', event => {
