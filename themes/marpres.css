@@ -50,6 +50,11 @@ section .panel-caption {grid-row:2;padding-top:8px;min-width:0;font-size:var(--d
 section .panel-ref {grid-row:3;padding-top:8px;min-width:0;font-size:var(--deck-reference-size,18px);line-height:1.22;color:var(--deck-muted);text-align:left;}
 section .layout-box {min-width:0;flex:none;}
 section .layout-box>*+* {margin-top:.5em;}
+section .editable-object[data-para-spacing]>* {margin-top:0;margin-bottom:0;}
+section .editable-object[data-para-spacing]>:first-child {margin-top:var(--para-before,0px);}
+section .editable-object[data-para-spacing]>*+*,section .editable-object[data-para-spacing]>:is(ul,ol)>li+li {margin-top:calc(var(--para-before,0px) + var(--para-after,0px));}
+section .editable-object[data-para-spacing]>:last-child {margin-bottom:var(--para-after,0px);}
+section .text-highlight {background:var(--text-highlight,transparent);-webkit-box-decoration-break:clone;box-decoration-break:clone;}
 section .layout-caption,section .layout-ref {position:relative;}
 section .layout-caption {font-size:var(--deck-caption-size,inherit);}
 section .layout-ref {font-size:var(--deck-reference-size,inherit);color:var(--deck-reference-color,inherit);}

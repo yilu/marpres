@@ -16,6 +16,19 @@ test('font/style/stage options are typed, safely quoted and limited by kind',()=
  for(const bad of [{font_family:'Arial; color:red'},{stage:1.5},{stage:-1},{bold:'true'},{stroke:'url(x)'},{color:'red;display:none'}])assert.throws(()=>normalizeEditPatch(bad,'box'))
  assert.throws(()=>normalizeEditPatch({font_family:'Arial'},'figure'))
 })
+test('paragraph and text box options round-trip through the source and reject bad values',()=>{
+ const patch={align:'justify',letter_spacing:-0.5,caps:'title',line_height:1.15,space_before:0,space_after:18,highlight:'#FA0',valign:'center',padding:[4,8,4,8]}
+ const changed=patchSource(text,'words',patch)
+ assert.match(changed,/::: box id=words custom="keep me" align=justify letter_spacing=-0\.5 caps=title line_height=1\.15 space_before=0 space_after=18 highlight=#ffaa00 valign=center padding=4,8,4,8\r\n/)
+ const words=scanEditable(changed).find(object=>object.id==='words')
+ assert.equal(words.options.find(option=>option.key==='padding').value,'4,8,4,8')
+ assert.match(patchSource(changed,'words',{padding:[6,6,6,6]}),/padding=6\r\n/,'Equal sides collapse to one value')
+ assert.match(patchSource(changed,'words',{padding:null,valign:null,caps:null}),/align=justify letter_spacing=-0\.5 line_height=1\.15 space_before=0 space_after=18 highlight=#ffaa00\r\n/)
+ assert.equal(normalizeEditPatch({highlight:'none'},'box').highlight,'none')
+ assert.equal(normalizeEditPatch({padding:12},'caption').padding,12)
+ for(const bad of [{caps:'loud'},{valign:'middle'},{align:'distributed'},{line_height:0.2},{line_height:'2'},{letter_spacing:101},{space_after:-1},{padding:[1,2]},{padding:[1,2,3,201]},{padding:'8'},{highlight:'yellow'}])assert.throws(()=>normalizeEditPatch(bad,'box'),undefined,JSON.stringify(bad))
+ for(const key of ['caps','valign','padding','highlight','line_height'])assert.throws(()=>normalizeEditPatch({[key]:key==='line_height'||key==='padding'?1:key==='highlight'?'#fff':key==='caps'?'upper':'top'},'shape'),/only supported for text blocks/)
+})
 test('leaf content replacement preserves enclosing source and CRLF; nesting cannot be flattened',()=>{
  const changed=replaceContent(text,'words','New *text* and <u>underline</u>.')
  assert.ok(changed.includes('custom="keep me"\r\nNew *text* and <u>underline</u>.\r\n'))

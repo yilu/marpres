@@ -4,7 +4,7 @@ import marpitPlugin from '@marp-team/marpit/plugin.js'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { imageSize } from 'image-size'
-import { readEditOptions, fontFamilyCSS } from './edit-options.mjs'
+import { readEditOptions, textStyleCSS } from './edit-options.mjs'
 import { renderShapeSVG } from './shapes.mjs'
 import { paletteVariables } from './design-system.mjs'
 
@@ -61,6 +61,15 @@ export default marpitPlugin((md, {baseDir=process.cwd(),onDiagnostic=()=>{}}={})
     const report=(code,message,token,severity='error')=>onDiagnostic({severity,code,message,slide,line:token?.map?.[0]!=null?token.map[0]+1:undefined})
     const raw=content=>{const t=new state.Token('html_block','',0);t.content=content;t.block=true;return t}
     const wrap=(tag,attrs,tokens)=>[raw(`<${tag}${attrs?' '+attrs:''}>`),...tokens,raw(`</${tag}>`)]
+    // A highlight colours the text runs, not the box, so each line wraps its own background.
+    const highlightInline=tokens=>{
+      for(const t of tokens) {
+        if(t.type!=='inline'||!t.children?.length||t.meta?.highlighted)continue
+        const open=new state.Token('html_inline','',0),close=new state.Token('html_inline','',0)
+        open.content='<span class="text-highlight">';close.content='</span>'
+        t.children=[open,...t.children,close];t.meta={...t.meta,highlighted:true}
+      }
+    }
     function stageAttributes(token,type=kind([token])) {
       const value=parseOptions(token.info).stage
       const {options,errors}=readEditOptions(value==null?{}:{stage:value},type)
@@ -73,13 +82,7 @@ export default marpitPlugin((md, {baseDir=process.cwd(),onDiagnostic=()=>{}}={})
       if(opts.id) saved.id=opts.id
       if(saved.width)styles.push(`width:${saved.width}px`)
       if(saved.height)styles.push(`height:${saved.height}px`)
-      if(saved.font)styles.push(`font-size:${saved.font}px`)
-      if(saved.font_family)styles.push(`font-family:${fontFamilyCSS(saved.font_family)}`)
-      if(saved.bold!=null)styles.push(`font-weight:${saved.bold?700:400}`)
-      if(saved.italic!=null)styles.push(`font-style:${saved.italic?'italic':'normal'}`)
-      if(saved.underline!=null||saved.strike!=null)styles.push(`text-decoration-line:${[saved.underline?'underline':'',saved.strike?'line-through':''].filter(Boolean).join(' ')||'none'}`)
-      if(saved.color)styles.push(`color:${saved.color}`)
-      if(saved.align)styles.push(`text-align:${saved.align}`)
+      styles.push(...textStyleCSS(saved))
       if(saved.position==='absolute')styles.push('position:absolute;left:0;top:0')
       styles.push(`z-index:${100+(saved.layer??(saved.position==='absolute'&&type!=='figure'?1:0))}`)
       styles.push(`transform:translate(${saved.dx||0}px,${saved.dy||0}px)${type==='shape'?` rotate(${saved.rotate||0}deg)`:''}`)
@@ -87,7 +90,7 @@ export default marpitPlugin((md, {baseDir=process.cwd(),onDiagnostic=()=>{}}={})
       if(opts.id && ids.get(opts.id)===1)attrs=` data-edit-id="${esc(opts.id)}" data-edit-kind="${type}" data-edit-options="${esc(JSON.stringify(saved))}" data-source-line="${token.map?.[0]+1}"`
       else if(opts.id) report('duplicate-id',`ID '${opts.id}' occurs more than once; use a unique ID for editing.`,token)
       const editable=!!attrs
-      attrs+=` data-stage="${Math.max(saved.stage??0,inheritedStage)}"${saved.position?` data-position="${saved.position}"`:""}`
+      attrs+=` data-stage="${Math.max(saved.stage??0,inheritedStage)}"${saved.position?` data-position="${saved.position}"`:""}${saved.space_before!=null||saved.space_after!=null?' data-para-spacing="true"':''}`
       return {opts,saved,styles,attrs,editable}
     }
     function renderGroups(input,inheritedStage=0) {
@@ -121,8 +124,9 @@ export default marpitPlugin((md, {baseDir=process.cwd(),onDiagnostic=()=>{}}={})
           return []
         }
         if(['box','caption','ref'].includes(type)) {
-          const meta=metadata(token,type),align=meta.opts.align||/\b(left|center|right)\b/.exec(token.info)?.[1]
+          const meta=metadata(token,type),align=meta.opts.align||/(?:^|\s)(left|center|right)(?=\s|$)/.exec(token.info)?.[1]
           if(!meta.saved.align&&['left','center','right'].includes(align))meta.styles.push(`text-align:${align}`)
+          if(meta.saved.highlight&&meta.saved.highlight!=='none')highlightInline(group)
           return wrap('div',`class="layout-${type}${meta.editable?' editable-object':''}"${meta.attrs} style="${esc(meta.styles.join(';'))}"`,renderGroups(group.slice(1,-1),childStage))
         }
         if(type) return wrap('div',`class="layout-${type}"${stageAttributes(token,type)}`,renderGroups(group.slice(1,-1),childStage))

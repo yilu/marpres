@@ -4,6 +4,7 @@ import { createThemePanel } from './theme-panel.js'
 import { createNotesPanel } from './notes-panel.js'
 import { createLayersPanel } from './layers.js'
 import { createColourPicker } from './colour-picker.js'
+import { createFontPicker, createSizeMenu, nextFontSize } from './font-picker.js'
 
 const $ = selector => document.querySelector(selector)
 const ui = {
@@ -11,7 +12,7 @@ const ui = {
   status: $('#status'), reload: $('#reload'), previous: $('#previous'), next: $('#next'), page: $('#page-label'),
   grid: $('#grid-mode'), snap: $('#snap'), undo: $('#undo'), redo: $('#redo'),
   empty: $('#empty-selection'), controls: $('#selected-controls'), geometry: $('#geometry-form'), crop: $('#crop-form'),
-  styles: $('#style-form'), content: $('#content-form'), text: $('#content-editor'), shape: $('#shape-form'),
+  styles: $('#style-form'), content: $('#content-form'), text: $('#content-editor'), shape: $('#shape-form'), format: $('#text-format-form'),
   stages: $('#stage-preview'), stagePrevious: $('#stage-previous'), stageNext: $('#stage-next'), insert: $('#insert-shape')
 }
 const requestedPage = Number.parseInt(new URLSearchParams(location.search).get('slide'), 10)
@@ -27,7 +28,16 @@ const editable = () => !state.presenting && !state.busy && !state.conflict && !s
 const sourceObject = object => state.deck?.objects?.find(item => item.id === object?.dataset.editId)
 const isText = object => ['box', 'caption', 'ref'].includes(object?.dataset.editKind)
 const canMutate = () => !state.presenting && !!state.deck && !state.busy && !state.conflict && !state.invalid && !state.gesture && !state.nudge && !state.cropping
-const textStyleKeys = ['font_family', 'bold', 'italic', 'underline', 'strike', 'color', 'align']
+const textStyleKeys = ['font_family', 'bold', 'italic', 'underline', 'strike', 'color', 'highlight', 'align']
+const textFormatKeys = ['letter_spacing', 'caps', 'line_height', 'space_before', 'space_after', 'valign', 'padding', 'background', 'background_opacity']
+const paddingSides = ['top', 'right', 'bottom', 'left']
+const lineSpacingPresets = ['1', '1.15', '1.5', '2']
+const lineHeightInput = $('#line-height-input')
+// Whole multiples show one decimal so 1.0 reads as single spacing.
+const lineHeightText = value => {
+  const text = String(Number(Number(value).toFixed(4)))
+  return text.includes('.') ? text : `${text}.0`
+}
 const shapeStyleKeys = ['rotate', 'stroke', 'stroke_width', 'fill']
 const textDrafts = new Map()
 const selectedIds = () => state.selection.map(object => object.dataset.editId)
@@ -148,6 +158,15 @@ function updateControls() {
   themePanel.sync(state.page)
   notesPanel.sync()
   for (const element of ui.styles.querySelectorAll('input, select, button')) element.disabled = unavailable || multiple() && !textSelection()
+  lineHeightInput.disabled = unavailable || !textSelection()
+  $('#line-height-menu-button').disabled = lineHeightInput.disabled
+  $('#font-grow').disabled = lineHeightInput.disabled
+  $('#font-shrink').disabled = lineHeightInput.disabled
+  $('#font-picker-button').disabled = lineHeightInput.disabled
+  for (const element of ui.format.querySelectorAll('input, select, button')) element.disabled = unavailable || !textSelection()
+  syncSegments()
+  syncWordFormats()
+  fontPicker.sync()
   for (const element of ui.shape.querySelectorAll('input, button')) element.disabled = unavailable || multiple() && !shapeSelection()
   for (const element of document.querySelectorAll('#toolbar-crop, #delete-image, #delete-shape')) element.disabled = unavailable || multiple()
   if (multiple()) for (const element of document.querySelectorAll('#geometry-form input, #geometry-form button, #content-form button, #content-form textarea, #crop-form button, #stage-form input, #stage-form button, #reset-position')) element.disabled = true
@@ -417,7 +436,7 @@ function setSelection(objects) {
   if (multiple()) {
     $('#object-label').textContent = `${selected.length} objects selected`
     $('#object-kind').textContent = 'Drag together · Shift-click to adjust selection'
-    ui.styles.hidden = !textSelection()
+    ui.styles.hidden = ui.format.hidden = !textSelection()
     ui.shape.hidden = !shapeSelection()
     ui.content.hidden = ui.crop.hidden = true
     $('#geometry-form').hidden = $('#stage-form').hidden = true
@@ -456,8 +475,39 @@ function textStyles(object) {
     underline: options.underline ?? computed.textDecorationLine.includes('underline'),
     strike: options.strike ?? computed.textDecorationLine.includes('line-through'),
     color: (options.color ?? (colour ? `#${colour}` : '#000000')).toLowerCase(),
-    align: options.align ?? ({ start: 'left', end: 'right' }[computed.textAlign] ?? computed.textAlign)
+    highlight: options.highlight ?? 'none',
+    align: options.align ?? ({ start: 'left', end: 'right' }[computed.textAlign] ?? computed.textAlign),
+    letter_spacing: options.letter_spacing ?? (computed.letterSpacing === 'normal' ? 0 : round2(parseFloat(computed.letterSpacing))),
+    caps: options.caps ?? (computed.fontVariantCaps === 'small-caps' ? 'small-caps' : { uppercase: 'upper', lowercase: 'lower', capitalize: 'title' }[computed.textTransform] ?? 'none'),
+    line_height: options.line_height ?? (computed.lineHeight === 'normal' ? 1.2 : round2(parseFloat(computed.lineHeight) / parseFloat(computed.fontSize))),
+    space_before: options.space_before ?? '',
+    space_after: options.space_after ?? '',
+    valign: options.valign ?? 'top',
+    background: options.background ?? 'none',
+    background_opacity: options.background_opacity ?? 100,
+    padding: options.padding ?? paddingSides.map(side => round2(parseFloat(computed[`padding${side[0].toUpperCase()}${side.slice(1)}`]) || 0))
   }
+}
+
+const round2 = value => Math.round(value * 100) / 100
+const paddingValues = value => Array.isArray(value) ? value : [value, value, value, value]
+
+function refreshTextFormat(styles) {
+  const fields = ui.format.elements, format = {}
+  for (const key of ['letter_spacing', 'caps', 'line_height', 'space_before', 'space_after', 'valign', 'color', 'background', 'background_opacity']) format[key] = commonField(fields[key], styles.map(style => style[key]))
+  $('#background-opacity-field').hidden = fields.background.dataset.mixed !== 'true' && format.background === 'none'
+  $('#background-opacity-value').textContent = fields.background_opacity.dataset.mixed === 'true' ? 'Mixed' : `${format.background_opacity}%`
+  const preset = ui.format.querySelector('[data-preset-for="line_height"]')
+  preset.value = fields.line_height.dataset.mixed !== 'true' && lineSpacingPresets.includes(String(Number(format.line_height))) ? String(Number(format.line_height)) : 'custom'
+  commonField(lineHeightInput, styles.map(style => lineHeightText(style.line_height)))
+  const paddings = styles.map(style => paddingValues(style.padding))
+  const each = paddings.some(sides => sides.some(value => value !== sides[0]))
+  $('#padding-each').checked = each
+  $('#padding-sides').hidden = !each
+  fields.padding_all.closest('label').hidden = each
+  format.padding_all = commonField(fields.padding_all, paddings.map(sides => sides[0]))
+  paddingSides.forEach((side, index) => { format[`padding_${side}`] = commonField(fields[`padding_${side}`], paddings.map(sides => sides[index])) })
+  state.inspector.format = format
 }
 
 function shapeStyles(object) {
@@ -492,6 +542,7 @@ function refreshSharedFormatting() {
     const styles = state.selection.map(textStyles)
     for (const key of textStyleKeys) state.inspector.styles[key] = commonField(ui.styles.elements[key], styles.map(style => style[key]))
     state.inspector.font = commonField(ui.geometry.elements.font, styles.map(style => style.font))
+    refreshTextFormat(styles)
   } else if (shapeSelection()) {
     const styles = state.selection.map(shapeStyles)
     state.inspector.shape = Object.fromEntries(shapeStyleKeys.map(key => [key, commonField(ui.shape.elements[key], styles.map(style => style[key]))]))
@@ -529,10 +580,12 @@ function refreshInspector() {
   state.inspector = { font: ui.geometry.elements.font.value, styles: {}, geometry: Object.fromEntries(['dx', 'dy', 'width', 'height'].map(key => [key, ui.geometry.elements[key].value])) }
   ui.styles.hidden = !text
   ui.content.hidden = !text
+  ui.format.hidden = !text
   if (text) {
     const values = textStyles(object)
     for (const key of textStyleKeys) state.inspector.styles[key] = commonField(ui.styles.elements[key], [values[key]])
     state.inspector.font = commonField(ui.geometry.elements.font, [values.font])
+    refreshTextFormat([values])
     const source = sourceObject(object)
     ui.text.value = textDrafts.get(source?.id)?.value ?? source?.content ?? ''
     refreshDraftNotice()
@@ -775,7 +828,7 @@ ui.styles.addEventListener('submit', event => {
   if (Object.keys(patch).length) saveFormatting(patch)
   else status('Text style is unchanged')
 })
-$('#reset-text-style').addEventListener('click', () => { if (textSelection()) saveFormatting(Object.fromEntries(['font', ...textStyleKeys].map(key => [key, null]))) })
+$('#reset-text-style').addEventListener('click', () => { if (textSelection()) saveFormatting(Object.fromEntries(['font', ...textStyleKeys, ...textFormatKeys].map(key => [key, null]))) })
 ui.content.addEventListener('submit', event => {
   event.preventDefault()
   if (!editable() || !sourceObject(state.selected)?.contentEditable || $('#save-content').disabled) return
@@ -798,21 +851,139 @@ $('#keep-content').addEventListener('click', () => {
   refreshDraftNotice()
   updateControls()
 })
-const formats = { bold: ['**', '**'], italic: ['*', '*'], underline: ['<u>', '</u>'], strike: ['~~', '~~'], code: ['`', '`'] }
+const formats = { bold: ['**', '**'], italic: ['*', '*'], underline: ['<u>', '</u>'], strike: ['~~', '~~'], sup: ['<sup>', '</sup>'], sub: ['<sub>', '</sub>'], code: ['`', '`'] }
+function wrapSelectedWords(open, close) {
+  if (!editable() || ui.text.disabled) return
+  const start = ui.text.selectionStart
+  const end = ui.text.selectionEnd
+  const selected = ui.text.value.slice(start, end)
+  ui.text.setRangeText(`${open}${selected}${close}`, start, end, 'select')
+  ui.text.focus()
+  ui.text.setSelectionRange(start + open.length, start + open.length + selected.length)
+  rememberTextDraft()
+}
 for (const button of document.querySelectorAll('[data-format]')) {
   button.addEventListener('mousedown', event => event.preventDefault())
-  button.addEventListener('click', () => {
-    if (!editable() || ui.text.disabled) return
-    const [open, close] = formats[button.dataset.format]
-    const start = ui.text.selectionStart
-    const end = ui.text.selectionEnd
-    const selected = ui.text.value.slice(start, end)
-    ui.text.setRangeText(`${open}${selected}${close}`, start, end, 'select')
-    ui.text.focus()
-    ui.text.setSelectionRange(start + open.length, start + open.length + selected.length)
-    rememberTextDraft()
-  })
+  button.addEventListener('click', () => wrapSelectedWords(...formats[button.dataset.format]))
 }
+const wordsSelected = () => editingWords && !ui.text.disabled && ui.text.selectionEnd > ui.text.selectionStart
+function syncWordFormats() {
+  for (const button of ui.styles.querySelectorAll('[data-word-format]')) button.disabled = state.busy || state.conflict || state.invalid || state.cropping || state.presenting || multiple() || !wordsSelected()
+}
+for (const button of ui.styles.querySelectorAll('[data-word-format]')) {
+  button.addEventListener('mousedown', event => event.preventDefault())
+  button.addEventListener('click', () => { if (wordsSelected()) wrapSelectedWords(...formats[button.dataset.wordFormat]) })
+}
+for (const type of ['select', 'keyup', 'mouseup', 'input', 'blur']) ui.text.addEventListener(type, () => syncWordFormats())
+document.addEventListener('selectionchange', () => syncWordFormats())
+
+function syncSegments() {
+  for (const button of document.querySelectorAll('[data-field]')) {
+    const field = button.closest('form').elements[button.dataset.field]
+    button.setAttribute('aria-pressed', String(field.dataset.mixed !== 'true' && field.value === button.dataset.value))
+    button.disabled = field.disabled
+  }
+}
+for (const button of document.querySelectorAll('[data-field]')) button.addEventListener('click', () => {
+  const field = button.closest('form').elements[button.dataset.field]
+  if (field.disabled || field.value === button.dataset.value && field.dataset.mixed !== 'true') return
+  field.value = button.dataset.value
+  field.dataset.mixed = 'false'
+  syncSegments()
+  field.dispatchEvent(new Event('change', { bubbles: true }))
+})
+
+function stepFontSize(direction) {
+  if (!editable() || !textSelection()) return
+  const edits = state.selection.map(object => ({ id: object.dataset.editId, patch: { font: nextFontSize(textStyles(object).font, direction) } })).filter(edit => edit.patch.font)
+  if (!edits.length) return
+  if (multiple()) batchPositions(edits, 'Font size changed')
+  else save(edits[0].patch)
+}
+$('#font-grow').addEventListener('click', () => stepFontSize(1))
+$('#font-shrink').addEventListener('click', () => stepFontSize(-1))
+
+function saveLineHeight(text) {
+  if (!editable() || !textSelection()) return
+  const value = text.trim(), current = state.inspector.format?.line_height
+  if (value === '') return saveFormatting({ line_height: null })
+  const number = Number(value)
+  if (!Number.isFinite(number) || number < 0.5 || number > 5) {
+    lineHeightInput.value = lineHeightInput.dataset.mixed === 'true' ? '' : lineHeightText(current)
+    return status('Line spacing must be from 0.5 to 5.', 'error')
+  }
+  if (lineHeightInput.dataset.mixed !== 'true' && Math.abs(number - Number(current)) < 1e-9) return
+  saveFormatting({ line_height: Number(number.toFixed(4)) })
+}
+lineHeightInput.addEventListener('change', event => {
+  event.stopPropagation()
+  saveLineHeight(lineHeightInput.value)
+})
+lineHeightInput.addEventListener('keydown', event => {
+  if (event.key === 'Enter') { event.preventDefault(); lineHeightInput.blur(); return }
+  if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return
+  event.preventDefault()
+  const step = (event.shiftKey ? 0.01 : 0.1) * (event.key === 'ArrowUp' ? 1 : -1)
+  const base = Number(lineHeightInput.value || state.inspector.format?.line_height || 1)
+  const next = Math.min(5, Math.max(0.5, Math.round((base + step) * 100) / 100))
+  lineHeightInput.value = lineHeightText(next)
+  saveLineHeight(lineHeightInput.value)
+})
+document.addEventListener('keydown', event => {
+  if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || !['Period', 'Comma'].includes(event.code)) return
+  if (state.presenting || !textSelection() || event.target.closest('dialog[open], #source-pane')) return
+  event.preventDefault()
+  stepFontSize(event.code === 'Period' ? 1 : -1)
+})
+
+function paddingPatch() {
+  const fields = ui.format.elements
+  if (!$('#padding-each').checked) {
+    const value = fields.padding_all.value.trim()
+    return value === '' ? null : Number(value)
+  }
+  const sides = paddingSides.map(side => fields[`padding_${side}`].value.trim())
+  return sides.every(value => value === '') ? null : sides.map(value => value === '' ? 0 : Number(value))
+}
+ui.format.addEventListener('submit', event => event.preventDefault())
+ui.format.elements.background_opacity.addEventListener('input', event => {
+  const opacity = Number(event.target.value), colour = ui.format.elements.background.value
+  $('#background-opacity-value').textContent = `${opacity}%`
+  if (!/^#[0-9a-f]{6}$/i.test(colour)) return
+  const [r, g, b] = [1, 3, 5].map(i => Number.parseInt(colour.slice(i, i + 2), 16))
+  for (const object of state.selection) if (isText(object)) object.style.backgroundColor = `rgba(${r}, ${g}, ${b}, ${opacity / 100})`
+})
+ui.format.addEventListener('keydown', event => {
+  if (event.key === 'Enter' && event.target.matches('input[type="number"]')) { event.preventDefault(); event.target.blur() }
+})
+ui.format.addEventListener('change', event => {
+  let field = event.target
+  if (field.id === 'padding-each') {
+    const fields = ui.format.elements
+    $('#padding-sides').hidden = !field.checked
+    fields.padding_all.closest('label').hidden = field.checked
+    if (field.checked) {
+      for (const side of paddingSides) if (fields[`padding_${side}`].value === '') fields[`padding_${side}`].value = fields.padding_all.value
+      return
+    }
+    fields.padding_all.value = fields.padding_top.value
+    if (editable() && textSelection() && paddingSides.some(side => fields[`padding_${side}`].value !== fields.padding_top.value)) saveFormatting({ padding: paddingPatch() })
+    return
+  }
+  if (!editable() || !textSelection()) return
+  if (field.dataset.presetFor) {
+    if (field.value === 'custom') { ui.format.elements.line_height.focus(); return }
+    field = ui.format.elements.line_height
+    field.value = event.target.value
+  }
+  const name = field.name, value = field.value.trim()
+  if (!name || value === state.inspector.format?.[name]) return
+  if (name.startsWith('padding_')) return saveFormatting({ padding: paddingPatch() })
+  if (name === 'color') return saveFormatting({ color: value || null })
+  if (name === 'background') return saveFormatting({ background: value === 'none' || !value ? null : value })
+  if (name === 'background_opacity') return saveFormatting({ background_opacity: Number(value) === 100 ? null : Number(value) })
+  saveFormatting({ [name]: value === '' ? null : ['caps', 'valign'].includes(name) ? value : Number(value) })
+})
 $('#stage-form').addEventListener('submit', event => {
   event.preventDefault()
   if (editable()) save({ stage: $('#object-stage').value === '' ? null : Number($('#object-stage').value) })
@@ -1111,7 +1282,8 @@ async function loadShapes() {
 let editingWords = false
 ui.text.addEventListener('focus', () => { editingWords = true })
 document.addEventListener('focusin', event => {
-  if (!event.target.closest('#content-form, #style-form')) editingWords = false
+  if (!event.target.closest('#content-form, #style-form, #colour-picker')) editingWords = false
+  syncWordFormats()
 })
 for (const toggle of ui.styles.querySelectorAll('.format-toggle')) toggle.addEventListener('mousedown', event => event.preventDefault())
 ui.styles.addEventListener('change', event => {
@@ -1121,7 +1293,11 @@ ui.styles.addEventListener('change', event => {
     if (textStyleKeys.includes(field.name)) saveFormatting({ [field.name]: field.type === 'checkbox' ? field.checked : field.value.trim() || null })
     return
   }
-  if (editingWords && formats[field.name] && ui.text.selectionEnd > ui.text.selectionStart) {
+  if (field.name === 'highlight' && field.value !== 'none' && /^#[0-9a-f]{6}$/i.test(field.value) && wordsSelected()) {
+    wrapSelectedWords(`<mark style="background:${field.value.toLowerCase()}">`, '</mark>')
+    field.value = state.inspector.styles.highlight
+    colourPicker.sync()
+  } else if (editingWords && formats[field.name] && ui.text.selectionEnd > ui.text.selectionStart) {
     const button = document.querySelector(`[data-format="${field.name}"]`)
     button.click()
     field.checked = state.inspector.styles[field.name]
@@ -1469,6 +1645,9 @@ const colourPicker = createColourPicker({
     return appearance && appearance !== 'inherit' ? appearance : state.deck?.design?.theme?.appearance ?? 'light'
   }
 })
+const fontPicker = createFontPicker({ getDeck: () => state.deck, toolbarInput: ui.styles.elements.font_family, toolbarButton: $('#font-picker-button') })
+createSizeMenu({ input: ui.geometry.elements.font, button: $('#font-size-menu-button') })
+createSizeMenu({ input: lineHeightInput, button: $('#line-height-menu-button'), values: [1, 1.15, 1.5, 2, 2.5, 3], id: 'line-height-menu', label: 'Line spacing presets', format: lineHeightText })
 
 
 await loadShapes()

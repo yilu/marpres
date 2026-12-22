@@ -93,7 +93,7 @@ Select several text objects to change their font, size, colour, emphasis or text
 
 ### Source, text, and history
 
-The horizontal toolbar formats whole text blocks. The text editor has separate buttons for formatting selected words. Math and Markdown remain in the source. Text drafts survive selection changes; Preview, Present, and PDF export save valid drafts first and stop for unresolved conflicts.
+The horizontal toolbar formats whole text blocks: font, size, line spacing, emphasis, highlight, and alignment. The text editor has separate buttons for formatting selected words, including superscript and subscript. The inspector's **Text format** section sets character spacing, case, paragraph spacing, vertical alignment, margins, and a text-box background. Math and Markdown remain in the source. Text drafts survive selection changes; Preview, Present, and PDF export save valid drafts first and stop for unresolved conflicts.
 
 **Show source** highlights the selected object's Markdown in a read-only pane. Click a source line to select its object, or use **Open in VS Code** to open that file location. Save external Markdown edits, then use **Reload source** when the editor detects the change.
 

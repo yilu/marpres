@@ -185,9 +185,9 @@ For a compact image group, use `pack=center` and an explicit figure width. `_gap
 ## Text, typography, and math
 
 ```markdown
-::: box id=important-note width=480 font=28 font_family="Georgia, serif" bold=true color=#6546a5 align=left
+::: box id=important-note width=480 font=28 font_family="Georgia, serif" bold=true color=#6546a5 align=justify line_height=1.4 space_after=8 valign=center padding=12,16,12,16
 A paragraph with **emphasis**, *italics*, ~~strikethrough~~,
-<u>underlining</u>, and $x^2$.
+<u>underlining</u>, H<sub>2</sub>O, <mark style="background:#fff0b3">highlighted words</mark>, and $x^2$.
 
 $$
 E = mc^2
@@ -203,13 +203,22 @@ $$
 | `font_family` | Comma-separated CSS font family names; quote stacks containing spaces |
 | `bold`, `italic`, `underline`, `strike` | `true` or `false` |
 | `color` | `#rgb` or `#rrggbb` |
-| `align` | `left`, `center`, `right` |
+| `highlight` | `#rgb`, `#rrggbb`, or `none`: background behind the text runs |
+| `align` | `left`, `center`, `right`, `justify` |
+| `letter_spacing` | Character spacing in pixels, -20–100 |
+| `caps` | `none`, `upper`, `lower`, `title`, `small-caps`; changes display only, not the source text |
+| `line_height` | Line spacing as a multiple of the font size, 0.5–5 |
+| `space_before`, `space_after` | Pixels added before and after each paragraph, 0–400 |
+| `valign` | `top`, `center`, `bottom`: text position inside a box with a `height` |
+| `padding` | Inner margins in pixels, 0–200: one value, or `top,right,bottom,left` |
+| `background` | `#rgb` or `#rrggbb`: fill behind the whole text box |
+| `background_opacity` | 0–100, default 100; 0 is fully transparent |
 
 Omit an option to inherit it from the deck or surrounding layout. Omit `height` for natural text height. The GUI displays effective fonts and sizes; changing width or position preserves inherited typography and unpinned height. **Reset style** removes local text-style overrides.
 
 Fonts come from the machine rendering the deck, with normal browser fallback. A family stack names preferences; it does not guarantee that every glyph uses the first face. Math retains its mathematical typesetting.
 
-In the GUI, **Text** creates a text box. Double-click a text object to focus **Edit text**, write Markdown, and choose **Apply text**. Select words in that editor to format only those words. Whole-block formatting is available in the horizontal toolbar. Drafts survive changing selection, navigating slides, and saving geometry or styles.
+In the GUI, **Text** creates a text box. Double-click a text object to focus **Edit text**, write Markdown, and choose **Apply text**. Select words in that editor to format only those words: bold, italic, underline, strikethrough, superscript, subscript, and highlight colour. Whole-block formatting is available in the horizontal toolbar: the font picker lists the deck's theme fonts, recently used fonts, and every font installed on this computer, each shown in its own face; type a name and press Enter to use a font that is not listed. Beside it are font size presets, grow and shrink buttons (Ctrl+Shift+> and Ctrl+Shift+<), line spacing, text and highlight colours, and alignment. Line spacing takes any decimal from 0.5 to 5, as a multiple of the font size: 1.0 puts lines one font size apart, and 2.0 is double. Its menu offers common values, the Up and Down arrows step by 0.1 (0.01 with Shift), and clearing the box returns the text to the deck's spacing. The **Text format** section of the inspector sets text and background colours (with background opacity), character spacing, case, line spacing, paragraph spacing, vertical alignment, and margins. Drafts survive changing selection, navigating slides, and saving geometry or styles.
 
 ## Figures and cropping
 
@@ -307,7 +316,7 @@ Open **Theme** to edit the shared design. The live preview starts at the current
 
 **Typography** sets the deck font family and the sizes for body text, captions, references, footers, and page numbers. **Slide titles** and **Cover title** each provide size, weight (including Bold), and font-family controls. Cover controls apply to `title-slide` banners, so enlarging a cover does not change ordinary slide titles. Fields show their effective inherited values; the reset arrow restores inheritance. Without cover overrides, the cover follows the shared title styles and keeps the original size ratio. Shared sizes range from 8 to 200 pixels.
 
-For an individual author name, affiliation, or other text box, select it on the canvas and use the top toolbar: font family, pixel size, **B**, *I*, underline, and strike. Press Enter or leave a field to save its value. Local object overrides remain effective until **Reset style** restores inheritance. MathJax renders equation glyphs using its own math fonts.
+For an individual author name, affiliation, or other text box, select it on the canvas and use the top toolbar: the font picker, pixel size, line spacing, **B**, *I*, underline, and strike. Press Enter or leave a field to save its value. Local object overrides remain effective until **Reset style** restores inheritance. MathJax renders equation glyphs using its own math fonts.
 
 **Colours** defines light and dark palettes for background, text, titles, secondary text, accents, and dividers. Set the deck's default appearance here. Use the selector above the canvas for a slide override, or author it directly:
 

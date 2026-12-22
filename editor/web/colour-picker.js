@@ -26,8 +26,11 @@ export function createColourPicker({ getDeck, getAppearance }) {
   fillButton.title = 'Choose fill colour'
   fillButton.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5"/></svg>'
   fill.after(fillButton)
+  fillButton.dataset.colourNone = 'No fill'
+  // Each swatch button edits a text field that also accepts "none".
+  const swatchTriggers = [{ input: fill, button: fillButton }, ...[...document.querySelectorAll('button[data-colour-for]')].map(button => ({ input: button.form.elements[button.dataset.colourFor], button }))]
   let target, trigger
-  for (const control of [...document.querySelectorAll('input[type="color"]')].filter(input => input !== custom).concat(fillButton)) {
+  for (const control of [...document.querySelectorAll('input[type="color"]')].filter(input => input !== custom).concat(swatchTriggers.map(item => item.button))) {
     control.setAttribute('aria-haspopup', 'dialog')
     control.setAttribute('aria-controls', picker.id)
     control.setAttribute('aria-expanded', 'false')
@@ -89,7 +92,9 @@ export function createColourPicker({ getDeck, getAppearance }) {
     host.append(picker)
     picker.querySelector('[data-colour-group="deck"]').replaceChildren(...deckColours(input))
     picker.querySelector('[data-colour-group="standard"]').replaceChildren(...standardColours.map(([label, colour]) => swatch(label, colour)))
-    none.hidden = input !== fill
+    const noneLabel = swatchTriggers.find(item => item.input === input)?.button.dataset.colourNone
+    none.hidden = !noneLabel
+    none.textContent = noneLabel ?? ''
     custom.value = /^#[0-9a-f]{6}$/i.test(input.value) ? input.value : '#ffffff'
     picker.showPopover()
     trigger.setAttribute('aria-expanded', 'true')
@@ -113,7 +118,7 @@ export function createColourPicker({ getDeck, getAppearance }) {
       event.preventDefault(); event.stopPropagation(); open(event.target)
     }
   }, true)
-  fillButton.addEventListener('click', () => open(fill, fillButton))
+  for (const { input, button } of swatchTriggers) button.addEventListener('click', () => open(input, button))
   none.addEventListener('click', () => choose('none'))
   picker.addEventListener('toggle', event => trigger?.setAttribute('aria-expanded', String(event.newState === 'open')))
   custom.addEventListener('input', event => event.stopPropagation())
@@ -136,11 +141,13 @@ export function createColourPicker({ getDeck, getAppearance }) {
   document.querySelector('#theme-dialog').addEventListener('close', () => close(false))
 
   function sync() {
-    fillButton.disabled = fill.disabled
-    fillButton.dataset.mixed = fill.dataset.mixed ?? 'false'
-    const colour = /^#[0-9a-f]{6}$/i.test(fill.value) ? fill.value : '#ffffff'
-    fillButton.style.backgroundColor = colour
-    fillButton.querySelector('svg').style.visibility = fill.dataset.mixed !== 'true' && (fill.value === 'none' || !fill.value) ? 'visible' : 'hidden'
+    for (const { input, button } of swatchTriggers) {
+      button.disabled = input.disabled
+      button.dataset.mixed = input.dataset.mixed ?? 'false'
+      const colour = /^#[0-9a-f]{6}$/i.test(input.value) ? input.value : '#ffffff'
+      button.style.backgroundColor = colour
+      button.querySelector('svg').style.visibility = input.dataset.mixed !== 'true' && (input.value === 'none' || !input.value) ? 'visible' : 'hidden'
+    }
     if (target?.disabled) close(false)
   }
   sync()

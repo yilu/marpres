@@ -7,6 +7,7 @@ import { SourceStore, SourceError, mapSource } from './source-store.mjs'
 import { getDeckDesign, getSlideAppearances, applyDeckDesign, setSlideAppearance } from './theme-store.mjs'
 import { readNotes, patchNotes } from './notes.mjs'
 import { PresentationStore } from './presentation-store.mjs'
+import { listInstalledFonts } from './fonts.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const maxBodyBytes = 16 * 1024 * 1024
@@ -130,6 +131,7 @@ export async function createDraftServer({ file, port = 3030, renderer, exporter,
       const presentation = /^\/api\/presentation\/([a-f\d-]+)$/.exec(url.pathname)
       if (presentation) return respond(response, 200, presentations.get(presentation[1], url.searchParams.get('role'), request.headers['x-presenter-key']))
       if(url.pathname==='/api/shapes')return respond(response,200,{groups:(await import('../engine/shapes.mjs')).shapeGroups})
+      if(url.pathname==='/api/fonts')return respond(response,200,await listInstalledFonts())
       const imageAsset=/^\/api\/assets\/([a-f\d]{64})$/.exec(url.pathname)
       if(imageAsset) {
         const asset=imageAssets.get(imageAsset[1])
