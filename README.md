@@ -122,12 +122,44 @@ For two-screen talks, see the [presenter guide](docs/presenter.md). Add hidden M
 
 Existing decks have a retained legacy rendering path. See [compatibility and migration](docs/compatibility.md) before moving a deck between renderers.
 
+## MCP server
+
+`editor/mcp.mjs` is a local stdio server. It edits whichever deck the editor already has open, so start the editor first and leave it running:
+
+```sh
+npm run dev
+```
+
+The harness launches the server itself. In Cursor, add this entry to the project's `.cursor/mcp.json` or to the user MCP config (`~/.cursor/mcp.json`, or `%USERPROFILE%\.cursor\mcp.json` on Windows), and set `cwd` to this checkout. Other MCP clients take the same command, arguments, and environment. `node` must be Node.js 20 or newer on the PATH the harness uses. `MARPRES_URL` defaults to `http://127.0.0.1:3030`; change it when the editor was started with `--port`.
+
+```json
+{
+  "mcpServers": {
+    "marpres": {
+      "command": "node",
+      "args": ["editor/mcp.mjs"],
+      "cwd": "/absolute/path/to/marpres",
+      "env": {
+        "MARPRES_URL": "http://127.0.0.1:3030"
+      }
+    }
+  }
+}
+```
+
+If `node` is not on that PATH, set `command` to the absolute path of the Node executable. Reload MCP servers in Cursor after saving the config. `npm run mcp` is the same process for a manual stdio session; Cursor does not need that terminal left open.
+
+The slide is 1280 by 720. Y grows downward. `dx` and `dy` are the top-left of the object, and `rotate` is clockwise degrees for shapes. Figures have no height. The open browser treats a saved change like any outside edit and asks to reload.
+
+The tools are `get_deck`, `edit_objects`, `set_text`, `insert_text`, `insert_shape`, `insert_image`, `delete_object`, `edit_slide`, `set_notes`, `set_theme`, `set_appearance`, `undo`, and `redo`.
+
 ## Project structure
 
 | Path | Purpose |
 | --- | --- |
 | `slides/demo.md`, `slides/starter.md` | Feature showcase and a small starting deck |
 | `editor/server.mjs` | Local editor server |
+| `editor/mcp.mjs` | Stdio MCP server for an AI harness |
 | `editor/source-store.mjs` | Markdown mapping, guarded writes, and undo/redo |
 | `editor/web/` | Browser editor, source pane, and theme preview |
 | `presenter/` | Dual-window console, audience view, navigation, pointers, and live ink |

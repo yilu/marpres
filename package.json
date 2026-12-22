@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "node editor/server.mjs",
+    "mcp": "node editor/mcp.mjs",
     "dev:gui": "npm run dev",
     "build": "node scripts/build.mjs",
     "test": "node --test ./test/*.test.mjs",

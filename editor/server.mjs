@@ -71,11 +71,23 @@ export async function createDraftServer({ file, port = 3030, renderer, exporter,
     }
     const latest = await store.read()
     if (latest.hash !== lastRendered.hash) throw store.conflict()
-    let editingError = null, objects=[], slides=[], design
-    try { const mapping=mapSource(latest.source),notes=readNotes(latest.source),appearances=getSlideAppearances(latest.source,mapping);objects=mapping.objects.map(({id,kind,content,contentEditable,slide,line,endLine})=>({id,kind,content,contentEditable,slide,line:line+1,endLine}));slides=mapping.slides.map(({slide,title,startLine,endLine})=>({slide,title,startLine:startLine+1,endLine,appearance:appearances[slide-1],notes:notes[slide-1]})) } catch (error) { editingError = error.message }
+    let editingError = null, objects=[], slides=[], panels=[], design
+    try {
+      const mapping=mapSource(latest.source),notes=readNotes(latest.source),appearances=getSlideAppearances(latest.source,mapping)
+      const optionMap=options=>Object.fromEntries(options.filter(option=>option.key!=='id').map(option=>[option.key,option.value]))
+      objects=mapping.objects.map(({id,kind,content,contentEditable,slide,line,endLine,options})=>({id,kind,content,contentEditable,slide,line:line+1,endLine,options:optionMap(options)}))
+      const panelCounts=new Map()
+      panels=mapping.blocks.flatMap(block=>{
+        if(block.depth!==0||(block.kind!=='panel'&&block.kind!=='col'))return []
+        const panel=(panelCounts.get(block.slide)??0)+1
+        panelCounts.set(block.slide,panel)
+        return [{slide:block.slide,panel,id:block.id??null,kind:block.kind}]
+      })
+      slides=mapping.slides.map(({slide,title,startLine,endLine})=>({slide,title,startLine:startLine+1,endLine,appearance:appearances[slide-1],notes:notes[slide-1]}))
+    } catch (error) { editingError = error.message }
     try{design=getDeckDesign(latest.source)}catch(error){design=getDeckDesign('');editingError=editingError||error.message}
     const {dependencies,...renderedDeck}=lastRendered
-    return { ...renderedDeck, history: latest.history, editingError, objects, slides, sourcePath:store.file, design, capabilities:{panelInsertion:true,themePreview:true,masterPositions:true,titleTypography:true,presenter:true,notes:true} }
+    return { ...renderedDeck, history: latest.history, editingError, objects, slides, panels, sourcePath:store.file, design, capabilities:{panelInsertion:true,themePreview:true,masterPositions:true,titleTypography:true,presenter:true,notes:true} }
   }
   const respond = (response, status, value, type = 'application/json; charset=utf-8', extraHeaders={}) => {
     response.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', ...extraHeaders })
