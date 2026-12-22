@@ -4,6 +4,7 @@ import { createThemePanel } from './theme-panel.js'
 import { createNotesPanel } from './notes-panel.js'
 import { createLayersPanel } from './layers.js'
 import { createColourPicker } from './colour-picker.js'
+import { createHistoryMenu } from './history-menu.js'
 
 const $ = selector => document.querySelector(selector)
 const ui = {
@@ -23,6 +24,7 @@ const optionsOf = object => JSON.parse(object?.dataset.editOptions ?? '{}')
 const slides = () => [...ui.deck.querySelectorAll('.marpit > svg')]
 const currentSlide = () => slides()[state.page]
 const currentSection = () => currentSlide()?.querySelector('foreignObject > section')
+let historyMenu = null
 const editable = () => !state.presenting && !state.busy && !state.conflict && !state.invalid && !state.cropping && state.selected
 const sourceObject = object => state.deck?.objects?.find(item => item.id === object?.dataset.editId)
 const isText = object => ['box', 'caption', 'ref'].includes(object?.dataset.editKind)
@@ -170,6 +172,9 @@ function updateHistory() {
   const unavailable = state.busy || state.conflict || state.cropping || !!state.gesture || !!state.nudge
   ui.undo.disabled = unavailable || !state.deck?.history?.canUndo
   ui.redo.disabled = unavailable || !state.deck?.history?.canRedo
+  $('#undo-menu-toggle').disabled = ui.undo.disabled
+  $('#redo-menu-toggle').disabled = ui.redo.disabled
+  if (unavailable) historyMenu?.close()
 }
 
 async function request(path, body) {
@@ -239,15 +244,15 @@ function saveFormatting(patch) {
   if (textSelection() || shapeSelection()) return batchPositions(state.selection.map(object => ({ id: object.dataset.editId, patch })), 'Selection formatted')
 }
 
-async function history(direction) {
+async function history(direction, steps = 1) {
   if (state.busy || state.conflict || state.cropping || state.gesture || state.nudge || !state.deck?.history?.[direction === 'undo' ? 'canUndo' : 'canRedo']) return
   if (notesPanel.hasDrafts()) { status('Save or discard your notes draft before undo or redo.', 'conflict'); return }
   const committed = state.deck
   const id = selectedIds()
   setBusy(true)
   try {
-    await render(await request(`/api/${direction}`, { hash: state.deck.hash }), id)
-    status(direction === 'undo' ? 'Undone' : 'Redone')
+    await render(await request(`/api/${direction}`, { hash: state.deck.hash, ...(steps > 1 ? { steps } : {}) }), id)
+    status(`${direction === 'undo' ? 'Undone' : 'Redone'}${steps > 1 ? ` · ${steps} changes` : ''}`)
   } catch (error) { await recoverMutation(error, committed, id) } finally { setBusy(false) }
 }
 
@@ -887,6 +892,9 @@ ui.grid.addEventListener('change', drawGuides)
 ui.snap.addEventListener('change', updateSnapping)
 ui.undo.addEventListener('click', () => history('undo'))
 ui.redo.addEventListener('click', () => history('redo'))
+historyMenu = createHistoryMenu({ getHistory: () => state.deck?.history, onChoose: history })
+historyMenu.attach('undo', ui.undo, $('#undo-menu-toggle'))
+historyMenu.attach('redo', ui.redo, $('#redo-menu-toggle'))
 ui.reload.addEventListener('click', async () => {
   setBusy(true)
   try {

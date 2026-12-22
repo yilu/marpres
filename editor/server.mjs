@@ -120,7 +120,7 @@ export async function createDraftServer({ file, port = 3030, renderer, exporter,
           return
         }
         const result = await enqueue(async () => {
-          const mutation=operation==='notes'?await store.mutate(body.hash,source=>patchNotes(source,body.slide,body.notes)):operation==='image'?await (await import('./media.mjs')).importImage(store,body):operation==='theme'?await store.mutate(body.hash,source=>applyDeckDesign(source,{theme:body.theme,css:body.css})):operation==='appearance'?await store.mutate(body.hash,source=>setSlideAppearance(source,body.slide,body.appearance)):await store[operation](body)
+          const mutation=operation==='notes'?await store.mutate(body.hash,source=>patchNotes(source,body.slide,body.notes),`Edit notes on slide ${body.slide}`):operation==='image'?await (await import('./media.mjs')).importImage(store,body):operation==='theme'?await store.mutate(body.hash,source=>applyDeckDesign(source,{theme:body.theme,css:body.css}),'Change theme'):operation==='appearance'?await store.mutate(body.hash,source=>setSlideAppearance(source,body.slide,body.appearance),`Set slide ${body.slide} to ${body.appearance} appearance`):await store[operation](body)
           return {...await deck(), ...(mutation.selectedId?{selectedId:mutation.selectedId}:{}), ...(mutation.selectedSlide?{selectedSlide:mutation.selectedSlide}:{})}
         })
         respond(response, 200, result)

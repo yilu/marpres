@@ -5,6 +5,7 @@ import { resolve, dirname, basename, join } from 'node:path'
 import MarkdownIt from 'markdown-it'
 import { normalizeEditPatch } from '../engine/edit-options.mjs'
 import { sourceSeparatorLines } from '../engine/source-syntax.mjs'
+import { describeEdit, describeBatch, describeSlide, describeInsert, describeContent, describeDelete } from './history-labels.mjs'
 
 const kinds = new Set(['figure', 'box', 'caption', 'ref', 'shape'])
 const textKinds = new Set(['box', 'caption', 'ref'])
@@ -264,7 +265,9 @@ export class SourceStore {
     const hash = hashSource(source)
     if (this.currentHash === null) this.currentHash = hash
     const inSync = this.currentHash === hash
-    return { source, hash, history: { canUndo: inSync && this.undoStack.length > 0, canRedo: inSync && this.redoStack.length > 0 } }
+    // Labels run from the next step outward: undo[0] is the most recent change.
+    const labels = stack => inSync ? stack.map(entry => entry.label).reverse() : []
+    return { source, hash, history: { canUndo: inSync && this.undoStack.length > 0, canRedo: inSync && this.redoStack.length > 0, undo: labels(this.undoStack), redo: labels(this.redoStack) } }
   }
 
   read() { return this.serialize(() => this.snapshot()) }
@@ -291,7 +294,7 @@ export class SourceStore {
     this.currentHash = hashSource(source)
   }
 
-  mutate(hash, transform) {
+  mutate(hash, transform, label = 'Edit') {
     return this.serialize(async () => {
       const before=await this.guarded(hash)
       const result=await transform(before.source)
@@ -300,37 +303,42 @@ export class SourceStore {
       const externalChange=this.currentHash!==before.hash
       await this.replace(source,before.hash)
       if(externalChange)this.undoStack=[]
-      this.undoStack.push({before:before.source,after:source,beforeHash:before.hash,afterHash:this.currentHash})
+      let name='Edit'
+      try{name=typeof label==='function'?label(mapSource(before.source)):label}catch{}
+      this.undoStack.push({before:before.source,after:source,beforeHash:before.hash,afterHash:this.currentHash,label:name})
       this.redoStack=[]
       return {...await this.snapshot(),...(typeof result==='object'?{selectedId:result.id,selectedSlide:result.selectedSlide}: {})}
     })
   }
-  edit({hash,id,patch}) { return this.mutate(hash,source=>patchSource(source,id,patch)) }
-  batch({hash,edits}) { return this.mutate(hash,source=>patchBatch(source,edits)) }
-  slide({hash,action,slide,title}) { return this.mutate(hash,source=>changeSlide(source,action,slide,{title})) }
-  content({hash,id,content}) { return this.mutate(hash,source=>replaceContent(source,id,content)) }
+  edit({hash,id,patch}) { return this.mutate(hash,source=>patchSource(source,id,patch),({objects})=>describeEdit(id,patch,objects)) }
+  batch({hash,edits}) { return this.mutate(hash,source=>patchBatch(source,edits),({objects})=>describeBatch(edits,objects)) }
+  slide({hash,action,slide,title}) { return this.mutate(hash,source=>changeSlide(source,action,slide,{title}),({slides})=>describeSlide({action,slide,title},slides)) }
+  content({hash,id,content}) { return this.mutate(hash,source=>replaceContent(source,id,content),({objects})=>describeContent(id,objects)) }
   insert({hash,slide,shape,kind,content,panel}) {
     if(kind&&kind!=='box'&&kind!=='shape')return Promise.reject(new SourceError('Unsupported inserted object kind.'))
-    return this.mutate(hash,source=>kind==='box'?insertText(source,slide,content??'New text',{panel}):insertShape(source,slide,shape,{panel}))
+    return this.mutate(hash,source=>kind==='box'?insertText(source,slide,content??'New text',{panel}):insertShape(source,slide,shape,{panel}),({objects})=>describeInsert({kind,shape},objects))
   }
-  delete({hash,id}) { return this.mutate(hash,source=>deleteObject(source,id)) }
+  delete({hash,id}) { return this.mutate(hash,source=>deleteObject(source,id),({objects})=>describeDelete(id,objects)) }
 
-  undo({ hash }) { return this.restore('undo', hash) }
-  redo({ hash }) { return this.restore('redo', hash) }
+  undo({ hash, steps }) { return this.restore('undo', hash, steps) }
+  redo({ hash, steps }) { return this.restore('redo', hash, steps) }
 
-  restore(direction, hash) {
+  // Several steps are applied as one file write, so jumping back through history renders once.
+  restore(direction, hash, steps = 1) {
     return this.serialize(async () => {
       const current = await this.guarded(hash)
       if (this.currentHash !== current.hash) throw this.conflict()
       const stack = direction === 'undo' ? this.undoStack : this.redoStack
       const nextStack = direction === 'undo' ? this.redoStack : this.undoStack
-      const entry = stack.at(-1)
-      if (!entry) throw new SourceError(`Nothing to ${direction}.`)
-      const expected = direction === 'undo' ? entry.afterHash : entry.beforeHash
+      if (!stack.length) throw new SourceError(`Nothing to ${direction}.`)
+      if (!Number.isInteger(steps) || steps < 1 || steps > stack.length) throw new SourceError(`Choose from 1 to ${stack.length} steps to ${direction}.`)
+      const entries = stack.slice(-steps).reverse()
+      const expected = direction === 'undo' ? entries[0].afterHash : entries[0].beforeHash
       if (current.hash !== expected) throw this.conflict()
-      await this.replace(direction === 'undo' ? entry.before : entry.after, current.hash)
-      stack.pop()
-      nextStack.push(entry)
+      const last = entries.at(-1)
+      await this.replace(direction === 'undo' ? last.before : last.after, current.hash)
+      stack.length -= steps
+      nextStack.push(...entries)
       return this.snapshot()
     })
   }
