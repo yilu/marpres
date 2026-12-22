@@ -97,6 +97,8 @@ The horizontal toolbar formats whole text blocks. The text editor has separate b
 
 **Show source** highlights the selected object's Markdown in a read-only pane. Click a source line to select its object, or use **Open in VS Code** to open that file location. Save external Markdown edits, then use **Reload source** when the editor detects the change.
 
+**Find** (the magnifying glass, or Ctrl+F) searches the text of every slide, ignoring case. Every match is highlighted, and the box shows which match is current, such as "2 of 7". Enter or the down arrow goes to the next match and Shift+Enter or the up arrow to the previous one; F3 and Shift+F3 also work. Both wrap around the deck and turn to the slide holding the match, showing all reveals if the match is in a later one. Escape closes it.
+
 Undo/redo belongs to the running editor server and survives a browser refresh. It resets when the server restarts or the source changes externally. Use Git for durable project history.
 
 ### Image files

@@ -361,6 +361,17 @@ body.presenting #source-pane { display: none !important; }
 #notes-status[data-state='error'] { color: #a45e47; }
 .notes-actions button { font-size: 10px; padding: 3px 6px; }
 body.presenting #notes-pane { display: none !important; }
+#find-toggle[aria-expanded="true"] { color: var(--accent); background: var(--accent-soft); }
+.find-bar { position: fixed; z-index: 85; display: flex; align-items: center; gap: 2px; padding: 5px; border: 1px solid #ded5ed; border-radius: 10px; background: #fff; box-shadow: 0 10px 40px #22143530; }
+.find-bar[hidden] { display: none; }
+#find-input { width: 220px; margin-right: 4px; padding: 6px 8px; border: 1px solid #cbd2d9; border-radius: 6px; font: inherit; }
+#find-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+.find-bar.no-results #find-input { background: #fff4ef; border-color: #e3ad97; }
+#find-count { min-width: 62px; padding-right: 4px; color: var(--muted); font-size: 11px; text-align: right; white-space: nowrap; }
+.find-bar.no-results #find-count { color: #a14d20; }
+::highlight(marpres-find) { background-color: #ffe27a; color: inherit; }
+::highlight(marpres-find-current) { background-color: #ff9d3b; color: #1d1b16; }
+body.presenting .find-bar { display: none !important; }
 #presenter-fallback { position: fixed; top: 74px; right: 22px; z-index: 150; display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 44px); padding: 13px 15px; border: 1px solid #ded2ed; border-radius: 9px; background: #fff; box-shadow: 0 8px 35px #24153320; color: #786687; font-size: 12px; }
 #presenter-fallback a { color: #7b56ad; font-weight: 600; }
 #presenter-fallback button { border: 0; padding: 0 3px; color: #a495ad; }

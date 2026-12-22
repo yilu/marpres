@@ -4,6 +4,7 @@ import { createThemePanel } from './theme-panel.js'
 import { createNotesPanel } from './notes-panel.js'
 import { createLayersPanel } from './layers.js'
 import { createColourPicker } from './colour-picker.js'
+import { createFind } from './find.js'
 
 const $ = selector => document.querySelector(selector)
 const ui = {
@@ -1360,6 +1361,7 @@ async function startPresentation() {
   if (!await savePendingDrafts()) return
   state.presentation = position
   state.presenting = true
+  find.close()
   closeShapes()
   select(null)
   document.body.classList.add('presenting', 'presentation-controls-visible')
@@ -1461,6 +1463,16 @@ const layersPanel = createLayersPanel({
     select(object, extend)
   },
   saveEdits: batchPositions, report: status
+})
+const find = createFind({
+  deck: ui.deck, workspace: ui.workspace, toggle: $('#find-toggle'), slides, getPage: () => state.page, showPage,
+  revealStage: () => { state.stage = 'all'; refreshStages() }
+})
+document.addEventListener('keydown', event => {
+  if (state.presenting || event.target.closest('dialog[open]')) return
+  const key = event.key.toLowerCase(), command = event.ctrlKey || event.metaKey
+  if (command && !event.altKey && !event.shiftKey && key === 'f') { event.preventDefault(); find.open() }
+  else if (find.isOpen && (key === 'f3' || (command && !event.altKey && key === 'g'))) { event.preventDefault(); find.step(event.shiftKey ? -1 : 1) }
 })
 const colourPicker = createColourPicker({
   getDeck: () => state.deck,
