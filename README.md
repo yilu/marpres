@@ -41,7 +41,7 @@ To open the visual editor:
 npm run dev
 ```
 
-Open **http://127.0.0.1:3030**. The editor opens [the demo](slides/demo.md), which demonstrates the layouts and editing features. Edits are saved directly to that file.
+Open **http://127.0.0.1:3030**. The editor opens [the demo](slides/demo.md), which demonstrates the layouts and editing features. Edits are saved directly to that file. **New** asks where to save a blank one-slide deck, and **Open** loads another Markdown file. Both switch the editor without restarting it.
 
 To start your own presentation:
 
@@ -95,7 +95,7 @@ Select several text objects to change their font, size, colour, emphasis or text
 
 The horizontal toolbar formats whole text blocks. The text editor has separate buttons for formatting selected words. Math and Markdown remain in the source. Text drafts survive selection changes; Preview, Present, and PDF export save valid drafts first and stop for unresolved conflicts.
 
-**Show source** highlights the selected object's Markdown in a read-only pane. Click a source line to select its object, or use **Open in VS Code** to open that file location. Save external Markdown edits, then use **Reload source** when the editor detects the change.
+**Show source** highlights the selected object's Markdown in a read-only pane. Click a source line to select its object, or use **Open in VS Code** to open that file location. Save external Markdown edits, then use **Reload source** when the editor detects the change. When the page has no unsaved text or notes, the status bar can also remember **Don't ask me again** and reload those changes by itself.
 
 Undo/redo belongs to the running editor server and survives a browser refresh. It resets when the server restarts or the source changes externally. Use Git for durable project history.
 
@@ -151,6 +151,7 @@ For feature-level browser checks:
 npm run test:gui
 npm run test:arrangement
 npm run test:theme-preview
+npm run test:outside-changes
 npm run test:presenter
 ```
 

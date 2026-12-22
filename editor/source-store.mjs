@@ -244,6 +244,9 @@ export function changeSlide(source,action,slide,{title}={}) {
   return {source:combined,selectedSlide}
 }
 
+const renameAttempts = 25
+const lockedFile = error => process.platform === 'win32' && ['EPERM', 'EACCES', 'EBUSY'].includes(error?.code)
+
 export class SourceStore {
   constructor(file) {
     this.file = resolve(file)
@@ -282,9 +285,16 @@ export class SourceStore {
     const temp = join(dirname(this.file), `.${basename(this.file)}.${randomUUID()}.tmp`)
     try {
       await writeFile(temp, source, { mode, flag: 'wx' })
-      // Recheck after preparing the replacement, immediately before the rename.
-      if (hashSource(await readFile(this.file, 'utf8')) !== expectedHash) throw this.conflict()
-      await rename(temp, this.file)
+      // Windows refuses the rename while antivirus, indexing, or sync briefly holds the deck open.
+      for (let attempt = 0; ; attempt++) {
+        // Recheck after preparing the replacement, immediately before the rename.
+        if (hashSource(await readFile(this.file, 'utf8')) !== expectedHash) throw this.conflict()
+        try { await rename(temp, this.file); break }
+        catch (error) {
+          if (!lockedFile(error) || attempt >= renameAttempts) throw error
+          await new Promise(done => setTimeout(done, Math.min(20 * (attempt + 1), 200)))
+        }
+      }
     } finally {
       await unlink(temp).catch(error => { if (error.code !== 'ENOENT') throw error })
     }

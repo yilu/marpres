@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, writeFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { spawn } from 'node:child_process'
 import { SourceStore, patchSource, scanEditable, hashSource } from '../editor/source-store.mjs'
 import { createDraftServer } from '../editor/server.mjs'
 
@@ -72,6 +73,19 @@ test('one edit makes one undo record, undo/redo restores exact source atomically
   const redone = await store.redo({ hash: undone.hash })
   assert.equal(redone.source, edited.source)
   assert.equal(await readFile(file, 'utf8'), edited.source)
+  assert.deepEqual(await readdir(dir), ['slides.md'])
+})
+
+test('a save waits while Windows briefly holds the deck open', { skip: process.platform !== 'win32' }, async t => {
+  const { store, file, dir } = await fixture(t)
+  const initial = await store.read()
+  const holder = spawn('powershell.exe', ['-NoProfile', '-Command', `$f = [System.IO.File]::Open('${file.replace(/'/g, "''")}', 'Open', 'Read', 'Read'); [Console]::Out.WriteLine('locked'); [Console]::Out.Flush(); Start-Sleep -Milliseconds 700; $f.Close()`], { stdio: ['ignore', 'pipe', 'inherit'] })
+  const exited = new Promise(done => holder.once('exit', done))
+  await new Promise((done, fail) => { holder.stdout.on('data', chunk => { if (String(chunk).includes('locked')) done() }); holder.once('error', fail); exited.then(() => fail(new Error('The lock holder exited early.'))) })
+  const edited = await store.edit({ hash: initial.hash, id: 'plot', patch: { dx: 5 } })
+  await exited
+  assert.equal(await readFile(file, 'utf8'), edited.source)
+  assert.match(edited.source, /dx=5/)
   assert.deepEqual(await readdir(dir), ['slides.md'])
 })
 

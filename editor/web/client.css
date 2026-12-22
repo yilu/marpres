@@ -106,6 +106,7 @@ button:disabled { opacity: .35; }
 .document-name strong { font-size: 13px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
 .document-name > span { color: var(--muted); font-size: 10px; letter-spacing: .025em; }
 .command-bar .tool-group { gap: 3px; }
+.file-tools { border-left: 1px solid var(--border); padding-left: 10px; }
 .history-tools { border-left: 1px solid var(--border); padding-left: 10px; }
 .command-bar .insert-tools { padding: 0 0 0 10px; margin: 0; border: 0; border-left: 1px solid var(--border); }
 .command { height: 34px; padding: 5px 10px; font-size: 12px; border-color: transparent; background: transparent; }

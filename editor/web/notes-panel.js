@@ -63,6 +63,7 @@ export function createNotesPanel({ getDeck, getPage, canMutate, mutate, navigate
     sync,
     hasDrafts: () => drafts.size > 0,
     invalidate: () => { for (const draft of drafts.values()) draft.stale = true },
+    clearDrafts() { drafts.clear(); shownPage = -1; sync() },
     async savePending() {
       for (const page of [...drafts.keys()]) if (!await saveDraft(page)) return false
       return true

@@ -22,6 +22,7 @@
     <symbol id="i-preview" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
     <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></symbol>
     <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></symbol>
     <symbol id="i-left" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></symbol>
@@ -40,7 +41,8 @@
     <symbol id="i-distribute-v" viewBox="0 0 24 24"><path d="M3 3h18M3 21h18M7 6h10v2H7Zm0 5h10v2H7Zm0 5h10v2H7Z"/></symbol>
   </defs></svg>
   <header class="command-bar">
-    <div class="brand-mark" aria-hidden="true"><img src="/brand-mark.svg" alt=""></div><div class="document-name"><strong id="deck-title">Marpres</strong><span>Presentation</span></div>
+    <div class="brand-mark" aria-hidden="true"><img src="/brand-mark.svg" alt=""></div><div class="document-name"><strong id="deck-title">Marpres</strong><span id="deck-file" title="">Presentation</span></div>
+    <div class="tool-group file-tools"><button id="new-deck" class="command" title="Create a blank deck" aria-label="New deck"><svg class="icon"><use href="#i-plus"/></svg><span>New</span></button><button id="open-deck" class="command" title="Open a Markdown deck" aria-label="Open deck"><svg class="icon"><use href="#i-folder"/></svg><span>Open</span></button></div>
     <div class="tool-group history-tools"><button id="undo" class="icon-button" title="Undo · ⌘/Ctrl Z" aria-label="Undo" disabled><svg class="icon"><use href="#i-undo"/></svg></button><button id="redo" class="icon-button" title="Redo · ⌘/Ctrl Shift Z" aria-label="Redo" disabled><svg class="icon"><use href="#i-redo"/></svg></button></div>
     <div class="tool-group insert-tools">
       <button id="insert-text" class="command" disabled><svg class="icon"><use href="#i-text"/></svg><span>Text</span></button>
@@ -111,7 +113,7 @@
       </section>
     </aside>
   </main>
-  <footer class="status-bar"><span id="status" role="status">Opening deck…</span><button id="reload" hidden>Reload source</button><span class="status-spacer"></span><label for="grid-mode">Guides</label><select id="grid-mode"><option value="off">Off</option><option value="layout" selected>Layout</option><option value="fine">Grid</option></select><label class="toggle" title="Snap to slide, layout and nearby object guides. Hold Alt to bypass."><input id="snap" type="checkbox">Snap</label><button id="toggle-inspector" class="quiet" aria-label="Show or hide inspector">Inspector</button></footer>
+  <footer class="status-bar"><span id="status" role="status">Opening deck…</span><button id="reload" hidden>Reload source</button><label id="reload-always-field" class="toggle" hidden title="Reload outside changes automatically when this page has no unsaved text or notes."><input id="reload-always" type="checkbox">Don't ask me again</label><button id="reload-ask" hidden>Ask before reloading</button><span class="status-spacer"></span><label for="grid-mode">Guides</label><select id="grid-mode"><option value="off">Off</option><option value="layout" selected>Layout</option><option value="fine">Grid</option></select><label class="toggle" title="Snap to slide, layout and nearby object guides. Hold Alt to bypass."><input id="snap" type="checkbox">Snap</label><button id="toggle-inspector" class="quiet" aria-label="Show or hide inspector">Inspector</button></footer>
   <div id="shape-gallery" class="shape-gallery" role="dialog" aria-label="Insert shape" hidden><div class="gallery-heading"><strong>Shapes</strong><button id="close-shapes" class="icon-button" aria-label="Close shapes"><svg class="icon"><use href="#i-close"/></svg></button></div><div id="shape-groups"></div><form id="insert-form" hidden><select id="shape-type" aria-label="Shape type"><option value="arrow">Arrow</option></select><button id="insert-shape" type="submit">Insert</button></form></div>
   <div id="selection-marquee" hidden></div>
   <div id="presenter-fallback" role="status" hidden><span>Your browser blocked the new window.</span> <a target="_blank" rel="noopener">Open presenter console ↗</a><button type="button" aria-label="Dismiss presenter link" onclick="this.parentElement.hidden=true">×</button></div>

@@ -8,7 +8,7 @@ import { createColourPicker } from './colour-picker.js'
 const $ = selector => document.querySelector(selector)
 const ui = {
   stage: $('#stage'), deck: $('#deck'), guides: $('#guides'), shell: $('#slide-shell'), workspace: $('#workspace'),
-  status: $('#status'), reload: $('#reload'), previous: $('#previous'), next: $('#next'), page: $('#page-label'),
+  status: $('#status'), reload: $('#reload'), reloadAlways: $('#reload-always-field'), reloadAsk: $('#reload-ask'), previous: $('#previous'), next: $('#next'), page: $('#page-label'),
   grid: $('#grid-mode'), snap: $('#snap'), undo: $('#undo'), redo: $('#redo'),
   empty: $('#empty-selection'), controls: $('#selected-controls'), geometry: $('#geometry-form'), crop: $('#crop-form'),
   styles: $('#style-form'), content: $('#content-form'), text: $('#content-editor'), shape: $('#shape-form'),
@@ -115,9 +115,24 @@ function refreshDraftNotice() {
   $('#save-content').disabled = !!conflict || !source?.contentEditable || state.busy || state.conflict || state.invalid || state.cropping
 }
 
+const autoReloadKey = 'marpres.reloadOutsideChanges'
+function reloadsAutomatically() {
+  try { return localStorage.getItem(autoReloadKey) === 'always' } catch { return false }
+}
+function rememberAutoReload(value) {
+  try { value ? localStorage.setItem(autoReloadKey, 'always') : localStorage.removeItem(autoReloadKey) } catch {}
+}
+function clearConflict() {
+  state.conflict = false
+  document.body.classList.remove('conflicted')
+  ui.reload.hidden = true
+  ui.reloadAlways.hidden = true
+}
+
 function status(message, type = '') {
   ui.status.textContent = message
   ui.status.dataset.state = type
+  ui.reloadAsk.hidden = true
 }
 
 function setBusy(value) {
@@ -153,6 +168,9 @@ function updateControls() {
   if (multiple()) for (const element of document.querySelectorAll('#geometry-form input, #geometry-form button, #content-form button, #content-form textarea, #crop-form button, #stage-form input, #stage-form button, #reset-position')) element.disabled = true
   ui.geometry.elements.font.disabled = unavailable || !textSelection()
   for (const element of document.querySelectorAll('#insert-image, #shape-menu-toggle, [data-slide-action], #slide-title, #play, #present, #export-pdf')) element.disabled = !canMutate()
+  const switchingFiles = state.busy || state.presenting || state.cropping || !!state.gesture || !!state.nudge
+  $('#new-deck').disabled = switchingFiles
+  $('#open-deck').disabled = switchingFiles
   for (const element of document.querySelectorAll('[data-distribute]')) element.disabled = unavailable || state.selection.length < 3
   for (const element of document.querySelectorAll('[data-slide-action]')) {
     const action = element.dataset.slideAction
@@ -191,6 +209,7 @@ function showError(error) {
     state.conflict = true
     document.body.classList.add('conflicted')
     ui.reload.hidden = false
+    ui.reloadAlways.hidden = true
     status(error.code === 'UNCERTAIN' ? 'Save could not be confirmed. Reload source before editing.' : 'Source changed. Reload to continue; the pending edit was not saved.', 'conflict')
   } else status(error.message, 'error')
   setBusy(false)
@@ -284,6 +303,11 @@ async function render(data, selectedId) {
   setSelection(ids.map(objectById).filter(object => object?.closest('.current-slide')))
   $('#deck-title').textContent = data.title ?? data.slides?.[0]?.title ?? slides()[0]?.querySelector('h1')?.textContent ?? 'Presentation'
   document.title = `${$('#deck-title').textContent} · Marpres`
+  if (data.sourcePath) {
+    const fileName = data.sourcePath.split(/[\\/]/).pop()
+    $('#deck-file').textContent = fileName
+    $('#deck-file').title = data.sourcePath
+  }
   const notes = data.diagnostics ?? []
   $('#diagnostics').hidden = notes.length === 0
   $('#diagnostics ul').replaceChildren(...notes.map(note => {
@@ -893,11 +917,14 @@ ui.reload.addEventListener('click', async () => {
     const id = state.selected?.dataset.editId
     notesPanel.invalidate()
     await render(await request('/api/deck'), id)
-    state.conflict = false
-    document.body.classList.remove('conflicted')
-    ui.reload.hidden = true
+    clearConflict()
     status('Source reloaded')
   } catch (error) { showError(error) } finally { setBusy(false) }
+})
+$('#reload-always').addEventListener('change', event => rememberAutoReload(event.target.checked))
+ui.reloadAsk.addEventListener('click', () => {
+  rememberAutoReload(false)
+  status('Marpres will ask before reloading outside changes.')
 })
 
 function flushNudge() {
@@ -961,7 +988,27 @@ setInterval(async () => {
   try {
     const current = await request('/api/status')
     if (generation !== state.generation || hash !== state.deck.hash || state.busy || state.conflict || state.cropping || state.gesture || state.nudge) return
-    if (current.hash !== hash) showError(Object.assign(new Error('Source changed'), { code: 'CONFLICT' }))
+    if (current.hash !== hash) {
+      const unsaved = textDrafts.size || notesPanel.hasDrafts()
+      if (unsaved || !reloadsAutomatically()) {
+        showError(Object.assign(new Error('Source changed'), { code: 'CONFLICT' }))
+        if (!unsaved) {
+          status('The deck changed outside the editor. Reload to see the changes.', 'conflict')
+          $('#reload-always').checked = false
+          ui.reloadAlways.hidden = false
+        }
+        return
+      }
+      const id = state.selected?.dataset.editId
+      setBusy(true)
+      try {
+        await render(await request('/api/deck'), id)
+        if (!state.invalid) {
+          status('Reloaded changes made outside the editor.')
+          ui.reloadAsk.hidden = false
+        }
+      } finally { setBusy(false) }
+    }
   } catch { /* Keep the current slide if the server is temporarily unavailable. */ }
 }, 2500)
 
@@ -1470,6 +1517,34 @@ const colourPicker = createColourPicker({
   }
 })
 
+
+async function replaceDeck(kind) {
+  if ($('#new-deck').disabled) return
+  if (textDrafts.size || notesPanel.hasDrafts()) {
+    if (!window.confirm('This deck has unsaved text or notes drafts. Continue and discard those drafts?')) return
+  }
+  setBusy(true)
+  status(kind === 'new' ? 'Choose where to save the new deck…' : 'Choose a Markdown deck…')
+  try {
+    const result = await request(kind === 'new' ? '/api/new' : '/api/open', {})
+    if (result.cancelled) {
+      status('Cancelled')
+      return
+    }
+    textDrafts.clear()
+    notesPanel.clearDrafts()
+    clearConflict()
+    state.page = 0
+    state.stage = 'all'
+    await render(result)
+    const name = result.sourcePath?.split(/[\\/]/).pop() ?? 'deck'
+    if (!result.editingError) status(kind === 'new' ? `Created ${name}` : `Opened ${name}`)
+  } catch (error) {
+    showError(error)
+  } finally { setBusy(false) }
+}
+$('#new-deck').addEventListener('click', () => replaceDeck('new'))
+$('#open-deck').addEventListener('click', () => replaceDeck('open'))
 
 await loadShapes()
 

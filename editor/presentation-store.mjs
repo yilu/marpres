@@ -108,4 +108,8 @@ export class PresentationStore {
     this.sessions.set(id, { ended: true })
     return { ended: true }
   }
+
+  endAll() {
+    for (const id of this.sessions.keys()) this.sessions.set(id, { ended: true })
+  }
 }

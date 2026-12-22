@@ -20,7 +20,7 @@ Edit `slides/my-talk.md` in your preferred text editor and rerun the build when 
 npm run dev -- slides/my-talk.md --port 3031
 ```
 
-Open `http://127.0.0.1:3031`. The server stays running until Ctrl+C and edits the file supplied to it. With no file argument, `npm run dev` opens the demo at `http://127.0.0.1:3030`. The build command works independently of this server.
+Open `http://127.0.0.1:3031`. The server stays running until Ctrl+C and edits the file supplied to it. With no file argument, `npm run dev` opens the demo at `http://127.0.0.1:3030`. **New** and **Open** in the editor switch to another Markdown file without restarting the server. The build command works independently of this server.
 
 Output goes to `dist/my-talk.html` and `dist/my-talk.pdf`. HTML loads original images from the shared `dist/assets/` folder; share the HTML together with that folder. Identical images share one file, with no resizing or compression. Add `--embed-images` to build a single portable HTML file instead. Use `--link-images` instead to reference the original figures relative to the HTML, without making an asset copy; keep that folder layout when moving the deck. These two flags cannot be combined. PDF files are self-contained. With no file argument, `npm run build` builds the demo. A successful build exits with status 0; invalid layouts, unreadable assets, and rendering or browser failures produce a nonzero status. Read the reported diagnostics before using the output. An HTML file may already have been written if the later PDF step fails.
 
@@ -373,7 +373,7 @@ Open the Markdown in your preferred editor and keep the browser beside it. **Sou
 
 Geometry, style, crop, insertion, deletion, and arrangement operations save after completion. Text uses **Apply text**. Preview, Present, and GUI PDF export first save valid pending text drafts. If external edits changed a draft's original content, explicitly keep or discard that draft before continuing.
 
-External file edits trigger a source conflict. Save the external edit, choose **Reload source**, and review any retained text drafts. Undo/redo is kept in the running server, survives browser refresh, and resets after a server restart or external source change. Each application has its own editing history; use Git checkpoints for durable versions.
+External file edits trigger a source conflict. Save the external edit, choose **Reload source**, and review any retained text drafts. When the page has no unsaved text or notes, the status bar also offers **Don't ask me again**; this browser then reloads such changes by itself and shows **Ask before reloading** to turn that off. A page with unsaved drafts always asks. Undo/redo is kept in the running server, survives browser refresh, and resets after a server restart or external source change. Each application has its own editing history; use Git checkpoints for durable versions.
 
 | Action | Shortcut or control |
 | --- | --- |
