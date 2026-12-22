@@ -225,7 +225,15 @@ A figure contains exactly one Markdown image:
 
 `width=480` is the visible frame width in slide pixels. Figure height follows the source aspect ratio and crop; do not give a figure an explicit `height`. With a 1600 × 800 source, the example's visible frame is 480 × 200. Cropping does not rewrite the image.
 
-Double-click a figure to enter crop mode. Drag a handle to change the visible region, or drag the image inside it to pan. Enter or **Apply crop** saves one undoable operation; Escape or **Cancel** restores the committed crop. Precise percentage inputs are also available. Alignment and snapping use the visible frame.
+Double-click a figure to enter crop mode. Drag a blue handle to change the visible region, drag a purple corner to resize the photo, or drag the image to pan. Hold **Shift** on a corner to lock the ratio. Enter or **Apply** saves one undoable operation; Escape or **Cancel** restores the committed crop. Precise percentage inputs are also available. Alignment and snapping use the visible frame.
+
+### Image masks
+
+Under **Crop & mask**, choose any closed shape (such as `star`, `ellipse`, `heart`, or `rounded-rect`) to clip a figure to its crop window without drawing a stroke (`mask=star` in Markdown). On an uncropped non-square image, applying a mask starts as a centered 1:1 square; switching masks keeps the current crop window. Open **Edit mask & crop** (or double-click the image) to pan the photo, resize the mask with the blue handles, or resize the underlying photo with the purple corner handles.
+
+### Image borders
+
+Under **Border**, set a thickness in slide pixels to frame a figure (`border=4 border_color=#ffffff` in Markdown). The default, 0, means no border. The border lies inside the figure's width: as it grows, the photo shrinks inward and keeps its crop proportions, so the figure becomes slightly taller. On a masked figure the whole shape is filled with the border colour and the photo sits on top, inset by the thickness, so the colour traces the mask outline and shows through any transparent parts of the photo. Without `border_color` the border uses the text colour. **Edit mask & crop** works on the photo inside the border.
 
 Crop figures require local PNG, JPEG, SVG, GIF, or WebP files. Ordinary Markdown can display remote images, but remote URLs cannot supply measured crop figures. **Image** imports a local file of at most 10 MB into `figures/imported/` beside the deck, using a content-based filename and a relative Markdown reference. Identical images share a stored copy. Deleting the figure or undoing its insertion leaves that asset available for redo. See [image management](assets.md) for folder layout, sharing, and cleanup.
 

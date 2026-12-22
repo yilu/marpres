@@ -10,7 +10,7 @@ const ui = {
   stage: $('#stage'), deck: $('#deck'), guides: $('#guides'), shell: $('#slide-shell'), workspace: $('#workspace'),
   status: $('#status'), reload: $('#reload'), previous: $('#previous'), next: $('#next'), page: $('#page-label'),
   grid: $('#grid-mode'), snap: $('#snap'), undo: $('#undo'), redo: $('#redo'),
-  empty: $('#empty-selection'), controls: $('#selected-controls'), geometry: $('#geometry-form'), crop: $('#crop-form'),
+  empty: $('#empty-selection'), controls: $('#selected-controls'), geometry: $('#geometry-form'), crop: $('#crop-form'), border: $('#border-form'),
   styles: $('#style-form'), content: $('#content-form'), text: $('#content-editor'), shape: $('#shape-form'),
   stages: $('#stage-preview'), stagePrevious: $('#stage-previous'), stageNext: $('#stage-next'), insert: $('#insert-shape')
 }
@@ -150,7 +150,7 @@ function updateControls() {
   for (const element of ui.styles.querySelectorAll('input, select, button')) element.disabled = unavailable || multiple() && !textSelection()
   for (const element of ui.shape.querySelectorAll('input, button')) element.disabled = unavailable || multiple() && !shapeSelection()
   for (const element of document.querySelectorAll('#toolbar-crop, #delete-image, #delete-shape')) element.disabled = unavailable || multiple()
-  if (multiple()) for (const element of document.querySelectorAll('#geometry-form input, #geometry-form button, #content-form button, #content-form textarea, #crop-form button, #stage-form input, #stage-form button, #reset-position')) element.disabled = true
+  if (multiple()) for (const element of document.querySelectorAll('#geometry-form input, #geometry-form button, #content-form button, #content-form textarea, #crop-form button, #border-form input, #border-form button, #stage-form input, #stage-form button, #reset-position')) element.disabled = true
   ui.geometry.elements.font.disabled = unavailable || !textSelection()
   for (const element of document.querySelectorAll('#insert-image, #shape-menu-toggle, [data-slide-action], #slide-title, #play, #present, #export-pdf')) element.disabled = !canMutate()
   for (const element of document.querySelectorAll('[data-distribute]')) element.disabled = unavailable || state.selection.length < 3
@@ -419,7 +419,7 @@ function setSelection(objects) {
     $('#object-kind').textContent = 'Drag together · Shift-click to adjust selection'
     ui.styles.hidden = !textSelection()
     ui.shape.hidden = !shapeSelection()
-    ui.content.hidden = ui.crop.hidden = true
+    ui.content.hidden = ui.crop.hidden = ui.border.hidden = true
     $('#geometry-form').hidden = $('#stage-form').hidden = true
     $('#figure-toolbar').hidden = true
     if (textSelection() || shapeSelection()) {
@@ -543,8 +543,24 @@ function refreshInspector() {
     state.inspector.shape = Object.fromEntries(Object.entries(shapeStyles(object)).map(([key, value]) => [key, commonField(ui.shape.elements[key], [value])]))
     state.inspector.shapeDirty = new Set()
   }
-  ui.crop.hidden = !figure
-  if (figure) ['left', 'top', 'width', 'height'].forEach((key, index) => { ui.crop.elements[key].value = (options.crop ?? [0, 0, 100, 100])[index] })
+  ui.crop.hidden = ui.border.hidden = !figure
+  if (figure) {
+    ;['left', 'top', 'width', 'height'].forEach((key, index) => { ui.crop.elements[key].value = (options.crop ?? [0, 0, 100, 100])[index] })
+    const textColour = getComputedStyle(frame).color.match(/[\d.]+/g)?.slice(0, 3).map(value => Math.round(Number(value)).toString(16).padStart(2, '0')).join('')
+    ui.border.elements.border.value = options.border ?? 0
+    ui.border.elements.border_color.value = options.border_color ?? (textColour ? `#${textColour}` : '#000000')
+    $('#border-colour-origin').textContent = options.border_color ? 'Custom colour' : 'Inherited from text colour'
+    $('#border-text-colour').hidden = !options.border_color
+    const activeMask = options.mask || ''
+    const label = activeMask ? maskLabels.get(activeMask) || activeMask : 'None'
+    $('#mask-current-label').textContent = label
+    $('#clear-mask').hidden = !activeMask
+    $('#start-direct-crop').textContent = activeMask ? 'Edit mask & crop' : 'Crop on slide'
+    for (const btn of document.querySelectorAll('.mask-choice')) btn.setAttribute('aria-pressed', String(btn.dataset.maskShape === activeMask))
+  } else {
+    $('#mask-picker').hidden = true
+    $('#mask-menu-toggle').setAttribute('aria-expanded', 'false')
+  }
 }
 
 function startGesture(event, resizing) {
@@ -622,13 +638,21 @@ const cropEditor = createCropEditor({
     updateControls()
     updateHistory()
     if (active) {
-      status('Cropping · drag image or crop handles, then Apply')
+      const masked = cropEditor.masked
+      $('#crop-session-title').textContent = masked ? 'Edit mask & crop' : 'Crop image'
+      $('#crop-session-help').textContent = masked ? 'Drag to pan. Blue handles resize the mask; purple corners resize the image.' : 'Drag to pan. Blue handles resize the crop; purple corners resize the image.'
+      status(masked ? 'Editing mask · blue handles resize mask, purple corners resize image, then Apply' : 'Cropping · blue handles resize crop, purple corners resize image, then Apply')
       $('#crop-session').scrollIntoView({ block: 'nearest' })
     }
   },
   async onApply({ object, crop, width, rect, imageRatio }) {
     const options = optionsOf(object)
     const frame = frameOf(object)
+    const border = options.border ?? 0
+    if (border) {
+      width = round(width + 2 * border)
+      rect = { ...rect, left: rect.left - border, top: rect.top - border }
+    }
     // Cropping changes the aspect ratio and can move a centred flex anchor.
     // Measure that new anchor before writing offsets to keep the chosen window.
     frame.style.setProperty('--crop-ratio', String(imageRatio * crop[2] / crop[3]))
@@ -649,7 +673,8 @@ const cropEditor = createCropEditor({
 function startDirectCrop() {
   layersPanel.showFormat()
   if (!canMutate() || state.selected?.dataset.editKind !== 'figure') return
-  if (!cropEditor.begin(state.selected, frameOf(state.selected))) status('The image must finish loading before it can be cropped.', 'error')
+  const frame = frameOf(state.selected)
+  if (!cropEditor.begin(state.selected, frame.querySelector(':scope > .figure-image') ?? frame)) status('The image must finish loading before it can be cropped.', 'error')
 }
 $('#start-direct-crop').addEventListener('click', startDirectCrop)
 $('#apply-direct-crop').addEventListener('click', () => cropEditor.apply())
@@ -869,7 +894,27 @@ ui.crop.addEventListener('submit', event => {
   event.preventDefault()
   if (editable()) save({ crop: ['left', 'top', 'width', 'height'].map(key => Number(ui.crop.elements[key].value)), height: null })
 })
-$('#reset-crop').addEventListener('click', () => { if (editable()) save({ crop: null, height: null }) })
+$('#reset-crop').addEventListener('click', () => { if (editable()) save({ crop: null, mask: null, height: null }) })
+ui.border.addEventListener('submit', event => event.preventDefault())
+ui.border.elements.border.addEventListener('change', () => {
+  const value = Number(ui.border.elements.border.value)
+  if (!editable() || !Number.isFinite(value) || value < 0) return refreshInspector()
+  save({ border: value > 0 ? value : null })
+})
+ui.border.elements.border_color.addEventListener('change', () => { if (editable()) save({ border_color: ui.border.elements.border_color.value }) })
+$('#border-text-colour').addEventListener('click', () => { if (editable()) save({ border_color: null }) })
+$('#clear-mask').addEventListener('click', () => {
+  if (!editable() || state.selected?.dataset.editKind !== 'figure') return
+  $('#mask-picker').hidden = true
+  $('#mask-menu-toggle').setAttribute('aria-expanded', 'false')
+  save({ mask: null })
+})
+$('#mask-menu-toggle').addEventListener('click', () => {
+  const picker = $('#mask-picker')
+  const open = picker.hidden
+  picker.hidden = !open
+  $('#mask-menu-toggle').setAttribute('aria-expanded', String(open))
+})
 $('#reset-position').addEventListener('click', () => { if (editable()) save({ dx: null, dy: null }) })
 for (const button of document.querySelectorAll('[data-align]')) button.addEventListener('click', () => alignSelection(button.dataset.align))
 $('#align-target').addEventListener('change', updateAlignmentControls)
@@ -1072,9 +1117,53 @@ $('#shape-menu-toggle').addEventListener('click', () => {
 })
 $('#close-shapes').addEventListener('click', closeShapes)
 document.addEventListener('pointerdown', event => { if (!event.target.closest('#shape-gallery, #shape-menu-toggle')) closeShapes() })
+const maskLabels = new Map()
+async function applyMask(shapeType) {
+  if (!editable() || state.selected?.dataset.editKind !== 'figure') return
+  const object = state.selected
+  const frame = frameOf(object)
+  const options = optionsOf(object)
+  const crop = options.crop ?? [0, 0, 100, 100]
+  const uncropped = crop[0] === 0 && crop[1] === 0 && crop[2] === 100 && crop[3] === 100
+  const img = frame.querySelector('img')
+  const patch = { mask: shapeType }
+  $('#mask-picker').hidden = true
+  $('#mask-menu-toggle').setAttribute('aria-expanded', 'false')
+  if (uncropped && img?.naturalWidth && img.naturalHeight && Math.abs(img.naturalWidth - img.naturalHeight) > 0.5) {
+    const nw = img.naturalWidth, nh = img.naturalHeight
+    const rect = stageRect(frame)
+    if (nw > nh) {
+      const wPct = round((nh / nw) * 100)
+      const leftPct = round((100 - wPct) / 2)
+      const border = options.border ?? 0
+      const newWidth = round((rect.width - 2 * border) * (nh / nw) + 2 * border)
+      patch.crop = [leftPct, 0, wPct, 100]
+      patch.width = newWidth
+      patch.height = null
+      frame.style.setProperty('--crop-ratio', '1')
+      preview({ width: newWidth }, object)
+      const current = stageRect(frame)
+      patch.dx = round((options.dx ?? 0) + rect.left + (rect.width - newWidth) / 2 - current.left)
+      patch.dy = round((options.dy ?? 0) + rect.top - current.top)
+    } else {
+      const hPct = round((nw / nh) * 100)
+      const topPct = round((100 - hPct) / 2)
+      patch.crop = [0, topPct, 100, hPct]
+      patch.height = null
+      frame.style.setProperty('--crop-ratio', '1')
+      const current = stageRect(frame)
+      patch.dx = round((options.dx ?? 0) + rect.left - current.left)
+      patch.dy = round((options.dy ?? 0) + rect.top + (rect.height - current.height) / 2 - current.top)
+    }
+    await save(patch, object.dataset.editId)
+    return
+  }
+  await save(patch, object.dataset.editId)
+}
+
 async function loadShapes() {
   try {
-    const { groups } = await request('/api/shapes')
+    const { groups, maskGroups = [] } = await request('/api/shapes')
     $('#shape-type').replaceChildren()
     $('#shape-groups').replaceChildren(...groups.map(group => {
       const section = document.createElement('section'), title = document.createElement('h3'), grid = document.createElement('div')
@@ -1103,6 +1192,30 @@ async function loadShapes() {
       section.append(title, grid)
       return section
     }))
+    maskLabels.clear()
+    $('#mask-groups').replaceChildren(...maskGroups.map(group => {
+      const section = document.createElement('div'), title = document.createElement('h4'), grid = document.createElement('div')
+      section.className = 'mask-group'
+      title.textContent = group.name
+      grid.className = 'mask-grid'
+      for (const shape of group.shapes) {
+        maskLabels.set(shape.type, shape.label)
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'mask-choice'
+        button.dataset.maskShape = shape.type
+        button.title = shape.label
+        button.setAttribute('aria-label', `Mask with ${shape.label.toLowerCase()}`)
+        button.setAttribute('aria-pressed', 'false')
+        button.innerHTML = shape.svg
+        button.querySelector('svg')?.setAttribute('aria-hidden', 'true')
+        button.addEventListener('click', () => applyMask(shape.type))
+        grid.append(button)
+      }
+      section.append(title, grid)
+      return section
+    }))
+    if (state.selected?.dataset.editKind === 'figure') refreshInspector()
   } catch (error) { status(`Shapes could not be loaded: ${error.message}`, 'error') }
 }
 

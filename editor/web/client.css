@@ -64,10 +64,17 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .crop-layer { position: absolute; inset: 0; z-index: 40; touch-action: none; cursor: default; }
 .crop-image { position: absolute; display: block; max-width: none; max-height: none; pointer-events: none; user-select: none; }
 .crop-ghost { opacity: .25; }
+.crop-image-frame { position: absolute; outline: 1.5px dashed #7a005f; outline-offset: -1px; cursor: grab; }
+.crop-dragging .crop-image-frame { cursor: grabbing; }
 .crop-window { position: absolute; overflow: hidden; outline: 2px solid #2688d0; cursor: grab; }
+.crop-window.is-masked { outline: 1px dashed #2688d080; }
 .crop-window::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to right, transparent 33.1%, #ffffff80 33.2%, #ffffff80 33.4%, transparent 33.5%, transparent 66.5%, #ffffff80 66.6%, #ffffff80 66.8%, transparent 66.9%), linear-gradient(to bottom, transparent 33.1%, #ffffff80 33.2%, #ffffff80 33.4%, transparent 33.5%, transparent 66.5%, #ffffff80 66.6%, #ffffff80 66.8%, transparent 66.9%); }
+.crop-window.is-masked::after { display: none; }
+.crop-mask-clip { position: absolute; inset: 0; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; pointer-events: none; }
+.crop-mask-outline { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; user-select: none; }
 .crop-dragging .crop-window { cursor: grabbing; }
-.crop-handle { position: absolute; width: var(--crop-handle-size, 10px); height: var(--crop-handle-size, 10px); transform: translate(-50%, -50%); background: #2688d0; border: 1px solid white; border-radius: 1px; }
+.crop-handle { position: absolute; width: var(--crop-handle-size, 10px); height: var(--crop-handle-size, 10px); transform: translate(-50%, -50%); background: #2688d0; border: 1px solid white; border-radius: 1px; z-index: 2; }
+.crop-image-handle { position: absolute; width: var(--crop-handle-size, 10px); height: var(--crop-handle-size, 10px); transform: translate(-50%, -50%); background: #7a005f; border: 1px solid white; border-radius: 50%; z-index: 1; }
 .crop-handle-nw, .crop-handle-se { cursor: nwse-resize; }
 .crop-handle-ne, .crop-handle-sw { cursor: nesw-resize; }
 .crop-handle-n, .crop-handle-s { cursor: ns-resize; }
@@ -217,6 +224,18 @@ body:not(.presenting) #deck .deck-heading > h1:hover { outline: 1px dashed #9a83
 #stage-form .button-row input { flex: 1; min-width: 0; width: 60px; }
 #crop-form details { margin-top: 12px; }
 #crop-form summary { cursor: pointer; color: #92869f; font-size: 10px; margin-bottom: 10px; }
+.mask-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 10px; font-size: 11px; }
+.mask-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mask-row-actions { display: flex; gap: 4px; flex: none; }
+.mask-row-actions button { padding: 3px 7px; font-size: 10px; min-height: 24px; }
+.mask-picker { margin-top: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: #fff; max-height: 220px; overflow-y: auto; }
+.mask-group + .mask-group { margin-top: 8px; }
+.mask-group h4 { margin: 0 0 4px; font-size: 10px; font-weight: 600; color: var(--muted); }
+.mask-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.mask-choice { display: flex; align-items: center; justify-content: center; height: 34px; padding: 4px; border: 1px solid transparent; border-radius: 6px; background: #f8f7fb; cursor: pointer; }
+.mask-choice:hover { border-color: #cabbeb; background: var(--accent-soft); }
+.mask-choice[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.mask-choice svg { width: 100%; height: 100%; display: block; }
 .crop-instructions { margin: 8px 0; padding: 11px; border-color: #d8ccef; background: #f7f3ff; }
 .status-bar { height: 32px; display: flex; align-items: center; gap: 10px; padding: 0 17px; border-top: 1px solid var(--border); background: #fdfdff; color: #908799; font-size: 10px; }
 #status { margin: 0; font-size: 10px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 80px; }

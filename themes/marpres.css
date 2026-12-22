@@ -59,7 +59,10 @@ section .image-line {flex:1;min-height:0;display:flex;align-items:var(--panel-va
 section .image-line>img {object-fit:contain;min-height:0;}
 section .figure-slot {flex:1;min-height:0;min-width:0;container-type:size;display:flex;justify-content:var(--panel-align,center);align-items:var(--panel-valign,center);}
 section .figure-frame {position:relative;overflow:hidden;flex:none;width:min(100cqw,calc(100cqh * var(--crop-ratio)));height:auto;aspect-ratio:var(--crop-ratio);}
-section .figure-frame>img {position:absolute;display:block;max-width:none;max-height:none;object-fit:fill;pointer-events:none;}
+section .figure-frame>img,section .figure-image>img {position:absolute;display:block;max-width:none;max-height:none;object-fit:fill;pointer-events:none;}
+/* A bordered image: the frame's colour shows in a band of --figure-border, and the photo keeps its crop ratio inside it. */
+section .figure-frame.has-border {box-sizing:border-box;padding:var(--figure-border);aspect-ratio:auto;}
+section .figure-image {position:relative;overflow:hidden;width:100%;aspect-ratio:var(--crop-ratio);}
 section .editable-object {position:relative;transform-origin:top left;}
 section .shape-frame {position:absolute;left:0;top:0;z-index:1;transform-origin:center center;line-height:0;}
 section .shape-frame>svg {display:block;overflow:visible;pointer-events:none;}

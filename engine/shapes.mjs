@@ -23,6 +23,7 @@ const presets = [
 
 export const shapeTypes = Object.freeze(presets.flatMap(([, shapes]) => shapes.map(([type]) => type)))
 const openShapes = new Set(['line', 'arrow', 'double-arrow', 'elbow-arrow', 'curve-arrow', 'left-bracket', 'right-bracket', 'left-brace', 'right-brace'])
+export const maskShapeTypes = Object.freeze(shapeTypes.filter(type => !openShapes.has(type)))
 const positive = (value, fallback) => typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : fallback
 const number = value => Number(value.toFixed(4))
 const colour = (value, fallback) => typeof value === 'string' && /^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(value) ? value : fallback
@@ -46,13 +47,16 @@ export function renderShapeSVG(type = 'rect', options = {}) {
   const width = positive(options.width, 240), height = positive(options.height, 120)
   // Keep a visible interior even when an authored stroke is wider than a tiny frame.
   // This affects only the drawing; editor metadata retains the authored stroke width.
-  const strokeWidth = Math.min(positive(options.stroke_width, 3), width / 2, height / 2)
-  const inset = strokeWidth / 2 + Math.min(1, Math.min(width, height) / 20)
+  const noStroke = options.stroke === 'none'
+  const strokeWidth = noStroke ? 0 : Math.min(positive(options.stroke_width, 3), width / 2, height / 2)
+  const inset = options.inset === 0 || noStroke ? 0 : strokeWidth / 2 + Math.min(1, Math.min(width, height) / 20)
   const innerWidth = width - 2 * inset, innerHeight = height - 2 * inset
   const x = value => number(inset + innerWidth * value), y = value => number(inset + innerHeight * value)
-  const stroke = colour(options.stroke, '#7a005f')
+  const stroke = noStroke ? 'none' : colour(options.stroke, '#7a005f')
   const fill = openShapes.has(type) || options.fill === 'none' ? 'none' : colour(options.fill, 'none')
-  const attrs = `stroke="${stroke}" stroke-width="${strokeWidth}" fill="${fill}" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"`
+  const attrs = noStroke
+    ? `fill="${fill}" stroke="none"`
+    : `stroke="${stroke}" stroke-width="${strokeWidth}" fill="${fill}" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"`
   const path = segments => `<path d="${segments.map(([command, ...values]) => command + (values.length ? ' ' + values.map((value, index) => (index % 2 ? y : x)(value)).join(' ') : '')).join(' ')}" ${attrs}/>`
   const polygon = points => `<polygon points="${points.map(([px, py]) => `${x(px)},${y(py)}`).join(' ')}" ${attrs}/>`
   let drawing
@@ -131,3 +135,23 @@ export const shapeGroups = Object.freeze(presets.map(([name, shapes]) => Object.
     svg: renderShapeSVG(type, { width: thumbnailWidths[type] || 56, height: 40, stroke: '#526075', stroke_width: 1.8, fill: '#e8edf5' }).replace('preserveAspectRatio="none"', 'preserveAspectRatio="xMidYMid meet"'),
   }))),
 })))
+
+export const maskShapeGroups = Object.freeze(presets.map(([name, shapes]) => Object.freeze({
+  name,
+  shapes: Object.freeze(shapes.filter(([type]) => !openShapes.has(type)).map(([type, label]) => Object.freeze({
+    type, label,
+    svg: renderShapeSVG(type, { width: thumbnailWidths[type] || 48, height: 36, stroke: '#526075', stroke_width: 1.6, fill: '#e8edf5' }).replace('preserveAspectRatio="none"', 'preserveAspectRatio="xMidYMid meet"'),
+  }))),
+})).filter(group => group.shapes.length > 0))
+
+export function renderMaskSVG(type, ratio = 1) {
+  if (!maskShapeTypes.includes(type)) throw new Error(`Unknown mask shape: ${type}`)
+  const r = Number.isFinite(ratio) && ratio > 0 ? ratio : 1
+  const width = r >= 1 ? 100 * r : 100
+  const height = r >= 1 ? 100 : 100 / r
+  return renderShapeSVG(type, { width: number(width), height: number(height), stroke: 'none', fill: '#000000', inset: 0 })
+}
+
+export function maskDataURI(type, ratio = 1) {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(renderMaskSVG(type, ratio))}`
+}

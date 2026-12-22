@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { imageSize } from 'image-size'
 import { readEditOptions, fontFamilyCSS } from './edit-options.mjs'
-import { renderShapeSVG } from './shapes.mjs'
+import { renderShapeSVG, maskDataURI } from './shapes.mjs'
 import { paletteVariables } from './design-system.mjs'
 
 const names = ['panel','col','figure','box','caption','ref','top','bottom','footer','shape']
@@ -104,8 +104,25 @@ export default marpitPlugin((md, {baseDir=process.cwd(),onDiagnostic=()=>{}}={})
           try {size=imageSize(readFileSync(resolve(baseDir,decodeURIComponent(src))))} catch {report('image-dimensions',`Cannot read dimensions for '${src}'. Use a local image in figure blocks.`,token);size={width:1,height:1}}
           const ratio=size.width*crop[2]/(size.height*crop[3]),meta=metadata(token,'figure',{crop},inheritedStage)
           meta.styles.push(`--crop-ratio:${ratio}`)
+          // A border is a band of colour inside the figure's bounds: the photo shrinks inward and
+          // keeps its crop proportions, so the frame is that much taller than width / ratio.
+          const border=meta.saved.border||0,width=meta.saved.width
+          const outerRatio=border&&width>2*border?width/((width-2*border)/ratio+2*border):ratio
+          const masking=frameRatio=>{
+            if(!meta.saved.mask)return {attrs:'',styles:[]}
+            const uri=maskDataURI(meta.saved.mask,frameRatio)
+            return {attrs:` data-mask="${esc(meta.saved.mask)}" data-mask-src="${esc(uri)}"`,styles:[`-webkit-mask-image:url("${uri}")`,`mask-image:url("${uri}")`,'-webkit-mask-size:100% 100%','mask-size:100% 100%','-webkit-mask-repeat:no-repeat','mask-repeat:no-repeat']}
+          }
+          const {attrs:maskAttrs,styles:maskStyles}=masking(outerRatio)
+          const frameStyles=border?[`--figure-border:${border}px`,`background-color:${meta.saved.border_color||'currentColor'}`,...maskStyles]:maskStyles
+          const frameClass=`figure-frame${border?' has-border':''}`
           const [l,t,w,h]=crop
-          const frame=raw(`<div class="figure-frame${meta.editable?' editable-object':''}"${meta.attrs} style="${esc(meta.styles.join(';'))}"><img src="${esc(src)}" alt="${esc(img.content)}" draggable="false" style="width:${10000/w}%;height:${10000/h}%;left:${-100*l/w}%;top:${-100*t/h}%"></div>`)
+          let image=`<img src="${esc(src)}" alt="${esc(img.content)}" draggable="false" style="width:${10000/w}%;height:${10000/h}%;left:${-100*l/w}%;top:${-100*t/h}%">`
+          if(border) {
+            const inner=masking(ratio)
+            image=`<div class="figure-image"${inner.attrs}${inner.styles.length?` style="${esc(inner.styles.join(';'))}"`:''}>${image}</div>`
+          }
+          const frame=raw(`<div class="${frameClass}${meta.editable?' editable-object':''}"${meta.attrs}${maskAttrs} style="${esc([...meta.styles,...frameStyles].join(';'))}">${image}</div>`)
           if(meta.saved.position==='absolute'){shapeFrames.push(frame);return []}
           return wrap('div','class="figure-slot"',[frame])
         }

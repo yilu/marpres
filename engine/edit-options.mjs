@@ -1,10 +1,11 @@
-import { shapeTypes } from './shapes.mjs'
+import { shapeTypes, maskShapeTypes } from './shapes.mjs'
 // Shared typed options for authored fences and guarded editor mutations.
-export const optionRanges={dx:[-10000,10000],dy:[-10000,10000],width:[1,10000],height:[1,10000],font:[1,400],rotate:[-360,360],stroke_width:[0.1,40],stage:[0,99],layer:[-99,99]}
+export const optionRanges={dx:[-10000,10000],dy:[-10000,10000],width:[1,10000],height:[1,10000],font:[1,400],rotate:[-360,360],stroke_width:[0.1,40],stage:[0,99],layer:[-99,99],border:[0,1000]}
 const bools=new Set(['bold','italic','underline','strike'])
 const textKeys=new Set(['font','font_family','bold','italic','underline','strike','color','align'])
 const shapeKeys=new Set(['shape','rotate','stroke','stroke_width','fill'])
-export const optionKeys=new Set([...Object.keys(optionRanges),...bools,'font_family','color','align','shape','stroke','fill','crop','position'])
+const figureKeys=new Set(['crop','mask','border','border_color'])
+export const optionKeys=new Set([...Object.keys(optionRanges),...bools,'font_family','color','align','shape','stroke','fill','crop','mask','border_color','position'])
 const textKinds=new Set(['box','caption','ref'])
 export function normalizeEditPatch(patch,kind) {
  if(!patch||typeof patch!=='object'||Array.isArray(patch))throw new Error('Invalid edit patch.')
@@ -14,7 +15,7 @@ export function normalizeEditPatch(patch,kind) {
   if(kind&&textKeys.has(key)&&!textKinds.has(kind))throw new Error(`Unsupported ${key}: only supported for text blocks.`)
   if(kind&&key==='position'&&!textKinds.has(kind)&&kind!=='figure')throw new Error('Position is only supported for text and figures.')
   if(kind&&shapeKeys.has(key)&&kind!=='shape')throw new Error(`${key} is only supported for shapes.`)
-  if(kind&&key==='crop'&&kind!=='figure')throw new Error('Crop is only supported for figures.')
+  if(kind&&figureKeys.has(key)&&kind!=='figure')throw new Error(`${{crop:'Crop',mask:'Mask',border:'Border',border_color:'Border colour'}[key]} is only supported for figures.`)
   if(value===null){out[key]=null;continue}
   if(kind==='figure'&&key==='height')throw new Error('Figure height is derived from the visible crop aspect ratio. Resize using width.')
   if(Object.hasOwn(optionRanges,key)) {
@@ -36,12 +37,12 @@ export function normalizeEditPatch(patch,kind) {
    const family=value.replace(/["']/g,'').trim()
    if(!/^[\p{L}\p{N} _,-]+$/u.test(family)||family.split(',').some(v=>!v.trim()))throw new Error('Invalid font family. Use font names separated by commas.')
    out[key]=family
-  } else if(['color','stroke','fill'].includes(key)) {
+  } else if(['color','stroke','fill','border_color'].includes(key)) {
    if(key==='fill'&&value==='none'){out[key]=value;continue}
    if(typeof value!=='string'||!/^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(value))throw new Error(`Invalid ${key}. Use a hex colour.`)
    out[key]=(value.length===4?'#'+[...value.slice(1)].map(c=>c+c).join(''):value).toLowerCase()
   } else {
-   const allowed=key==='align'?['left','center','right']:key==='position'?['flow','absolute']:shapeTypes
+   const allowed=key==='align'?['left','center','right']:key==='position'?['flow','absolute']:key==='mask'?maskShapeTypes:shapeTypes
    if(!allowed.includes(value))throw new Error(`Invalid ${key}: ${value}`)
    out[key]=value
   }

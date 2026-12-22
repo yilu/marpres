@@ -129,7 +129,7 @@ export async function createDraftServer({ file, port = 3030, renderer, exporter,
       if (request.method !== 'GET') throw new SourceError('Method not allowed.', 'INVALID', 405)
       const presentation = /^\/api\/presentation\/([a-f\d-]+)$/.exec(url.pathname)
       if (presentation) return respond(response, 200, presentations.get(presentation[1], url.searchParams.get('role'), request.headers['x-presenter-key']))
-      if(url.pathname==='/api/shapes')return respond(response,200,{groups:(await import('../engine/shapes.mjs')).shapeGroups})
+      if(url.pathname==='/api/shapes'){const s=await import('../engine/shapes.mjs');return respond(response,200,{groups:s.shapeGroups,maskGroups:s.maskShapeGroups})}
       const imageAsset=/^\/api\/assets\/([a-f\d]{64})$/.exec(url.pathname)
       if(imageAsset) {
         const asset=imageAssets.get(imageAsset[1])

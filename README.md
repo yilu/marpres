@@ -81,7 +81,7 @@ Shift-click objects, or drag on empty canvas, to select several. **Arrange → A
 
 **Distribute** needs at least three objects. **Equal gaps** spaces their visible edges evenly; **Equal centres** spaces their centres evenly. Both preserve the first and last objects. Alignment and distribution apply once, and each group action has one undo step.
 
-Figure alignment uses the visible cropped frame. Double-click a figure to drag its crop edges or pan the image inside the crop; Enter applies and Escape cancels. The source image stays intact. **Fit** and **25–200%** zoom change the view; hold Space and drag to pan.
+Figure alignment uses the visible cropped frame. Double-click a figure to drag its crop edges or pan the image inside the crop; Enter applies and Escape cancels. The source image stays intact. **Crop & mask** can clip a figure to a closed shape, and **Border** draws a band of colour inside the figure. **Fit** and **25–200%** zoom change the view; hold Space and drag to pan.
 
 Hold **Shift while dragging** to move only horizontally or vertically. The initial movement chooses the axis, which stays locked until you release Shift. This works for single objects and multi-selections, with snapping retained along the active axis. Shift-click still adds or removes objects from the selection.
 
@@ -151,6 +151,7 @@ For feature-level browser checks:
 npm run test:gui
 npm run test:arrangement
 npm run test:theme-preview
+npm run test:masks
 npm run test:presenter
 ```
 
