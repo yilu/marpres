@@ -101,6 +101,7 @@ export function createLayersPanel({ getSlide, getSelection, canSelect, selectObj
       panel.hidden = !active
     }
     document.body.classList.remove('inspector-collapsed')
+    if (name === 'layers') sync()
   }
   for (const { tab } of tabs) {
     tab.addEventListener('click', () => showTab(tab.id.replace('-tab', '')))
@@ -136,7 +137,9 @@ export function createLayersPanel({ getSlide, getSelection, canSelect, selectObj
     } catch (error) { report(error.message, 'error') }
   })
 
+  // Reading every object's stacking styles is costly, so a hidden panel waits until its tab is shown.
   function sync() {
+    if (tabs[1].panel.hidden) return
     const { items, groups } = collectLayers(getSlide()), selection = getSelection(), selected = new Set(selection)
     const nextSignature = JSON.stringify(items.map(({ id, index, parentIndex, z, label, stage, hidden }) => [id ?? index, parentIndex, z, label, stage, hidden]))
     if (signature !== nextSignature) {

@@ -4,6 +4,7 @@ import { createThemePanel } from './theme-panel.js'
 import { createNotesPanel } from './notes-panel.js'
 import { createLayersPanel } from './layers.js'
 import { createColourPicker } from './colour-picker.js'
+import { textStyleCSS } from '/edit-options.js'
 
 const $ = selector => document.querySelector(selector)
 const ui = {
@@ -217,6 +218,7 @@ async function recoverMutation(error, committed, id) {
 async function mutate(path, body, id = multiple() ? selectedIds() : state.selected?.dataset.editId, message = 'Saved') {
   if (!canMutate()) return
   const committed = state.deck
+  showEdits(path, body)
   setBusy(true)
   status('Saving…')
   try {
@@ -252,7 +254,22 @@ async function history(direction) {
 }
 
 async function render(data, selectedId) {
-  state.generation++
+  const generation = ++state.generation
+  // Build and decode the new deck off-screen, then swap it in within one frame, so a save
+  // never paints an empty slide. The displayed slide must also be decoded before inspector
+  // geometry and the crop editor use it; other slides load normally.
+  const fresh = document.createElement('div')
+  fresh.innerHTML = data.html
+  const freshSlides = [...fresh.querySelectorAll('.marpit > svg')]
+  const ids = (Array.isArray(selectedId) ? selectedId : [selectedId]).filter(Boolean)
+  const first = ids[0] && fresh.querySelector(`[data-edit-id="${CSS.escape(ids[0])}"]`)
+  let page = Math.max(0, Math.min(data.selectedSlide ? data.selectedSlide - 1 : state.page, freshSlides.length - 1))
+  if (first && !data.selectedSlide) page = freshSlides.indexOf(first.closest('.marpit > svg'))
+  await Promise.all([...freshSlides[page]?.querySelectorAll('img') ?? []].map(image => image.decode?.().catch(() => {})))
+  await document.fonts.ready
+  if (generation !== state.generation) return
+  const inspector = $('#inspector'), inspectorScroll = inspector.scrollTop
+
   moveable.target = null
   state.selected = null
   state.selection = []
@@ -265,19 +282,11 @@ async function render(data, selectedId) {
   }
   state.invalid = !!data.editingError
   $('#deck-style').textContent = data.css
-  ui.deck.innerHTML = data.html
+  ui.deck.replaceChildren(...fresh.childNodes)
   for (const title of ui.deck.querySelectorAll('.deck-heading > h1')) title.title = 'Double-click to edit slide title'
   // Capture pristine markup before selection, stages, or Marp runtime changes it.
   const thumbnailSources = slides().map(slide => slide.outerHTML.replace(/ data-source-(?:end-)?line="[^"]*"/g, ''))
-  const count = slides().length
-  state.page = Math.max(0, Math.min(data.selectedSlide ? data.selectedSlide - 1 : state.page, count - 1))
-  const ids = (Array.isArray(selectedId) ? selectedId : [selectedId]).filter(Boolean)
-  const first = objectById(ids[0])
-  if (first && !data.selectedSlide) state.page = slides().indexOf(first.closest('.marpit > svg'))
-  // Other slides load normally; only the displayed slide must finish decoding
-  // before inspector geometry and the crop editor can use it.
-  await Promise.all([...currentSlide()?.querySelectorAll('img') ?? []].map(image => image.decode?.().catch(() => {})))
-  await document.fonts.ready
+  state.page = page
   refreshNavigator(thumbnailSources)
   sourcePane.render()
   showPage(state.page)
@@ -293,6 +302,8 @@ async function render(data, selectedId) {
   }))
   updateHistory()
   if (data.editingError) status(data.editingError, 'error')
+  // Selection is rebuilt above, which briefly empties the inspector and resets its scroll.
+  inspector.scrollTop = inspectorScroll
 }
 
 function showPage(index) {
@@ -594,6 +605,29 @@ function preview(patch, object = state.selected) {
     if (object.dataset.editKind === 'figure' && frameOf(object) !== object) frameOf(object).style.width = '100%'
   }
   if (patch.height !== undefined && patch.height !== null) object.style.height = `${patch.height}px`
+}
+
+// Show a saved edit on the slide at once. The deck the server sends back replaces it,
+// so a change the server adjusts or refuses is corrected there.
+const geometryKeys = ['dx', 'dy', 'rotate', 'width', 'height']
+const cssProperties = declarations => { const probe = document.createElement('div'); probe.style.cssText = declarations.join(';'); return [...probe.style].map(name => [name, probe.style.getPropertyValue(name)]) }
+function showEdit(id, patch) {
+  const object = id && objectById(id)
+  if (!object || !patch) return
+  const geometry = Object.fromEntries(geometryKeys.filter(key => patch[key] != null).map(key => [key, patch[key]]))
+  if (Object.keys(geometry).length) preview(geometry, object)
+  if (isText(object)) {
+    const before = optionsOf(object), after = { ...before, ...patch }
+    for (const [key, value] of Object.entries(patch)) if (value === null) delete after[key]
+    for (const [name] of cssProperties(textStyleCSS(before))) object.style.removeProperty(name)
+    for (const [name, value] of cssProperties(textStyleCSS(after))) object.style.setProperty(name, value)
+  }
+}
+function showEdits(path, body) {
+  if (path === '/api/edit') showEdit(body.id, body.patch)
+  else if (path === '/api/batch') for (const edit of body.edits ?? []) showEdit(edit.id, edit.patch)
+  else return
+  moveable.updateRect()
 }
 
 async function finishGesture() {

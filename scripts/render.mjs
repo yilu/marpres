@@ -8,6 +8,8 @@ import { yaml } from '@marp-team/marpit/lib/markdown/directives/yaml.js'
 import { findDeckDesignBlock, getDeckDesign } from '../editor/theme-store.mjs'
 import { installStagePages,stagePageCSS } from './stages.mjs'
 const themes=['marpres','nju-unofficial-v2'].map(name=>readFileSync(new URL(`../themes/${name}.css`,import.meta.url),'utf8'))
+// The editor re-renders on every edit; reuse an image's served URL until that file changes.
+const resolvedAssets=new WeakMap()
 const mime={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.svg':'image/svg+xml','.gif':'image/gif','.webp':'image/webp'}
 
 function enableManagedPageNumbers(marp, source) {
@@ -51,9 +53,20 @@ export async function renderSource(source,{baseDir=process.cwd(),draft=false,res
    try {
      const path=resolve(baseDir,decodeURIComponent(src.replace(/&amp;/g,'&')))
      if(!assets.has(path)) {
-       const bytes=readFileSync(path),type=mime[extname(path).toLowerCase()]||'application/octet-stream',stat=statSync(path)
-       dependencies.push({path,mtimeMs:stat.mtimeMs,ctimeMs:stat.ctimeMs,size:stat.size})
-       assets.set(path,resolveAsset?resolveAsset(bytes,type,path):`data:${type};base64,${bytes.toString('base64')}`)
+       const stat=statSync(path),type=mime[extname(path).toLowerCase()]||'application/octet-stream'
+       const version={mtimeMs:stat.mtimeMs,ctimeMs:stat.ctimeMs,size:stat.size}
+       dependencies.push({path,...version})
+       if(resolveAsset) {
+         let known=resolvedAssets.get(resolveAsset)
+         if(!known)resolvedAssets.set(resolveAsset,known=new Map())
+         const previous=known.get(path)
+         if(previous&&previous.mtimeMs===version.mtimeMs&&previous.ctimeMs===version.ctimeMs&&previous.size===version.size)assets.set(path,previous.url)
+         else {
+           const url=resolveAsset(readFileSync(path),type,path)
+           known.set(path,{...version,url})
+           assets.set(path,url)
+         }
+       } else assets.set(path,`data:${type};base64,${readFileSync(path).toString('base64')}`)
      }
      return start+assets.get(path)+end
    }

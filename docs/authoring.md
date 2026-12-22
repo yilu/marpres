@@ -371,7 +371,7 @@ PDF contains one physical page for stage 0 and each used positive stage. These p
 
 Open the Markdown in your preferred editor and keep the browser beside it. **Source** opens the read-only source pane. **Show source** highlights the selected object's block; clicking a line navigates back to its slide or object. **Open in VS Code** opens the corresponding local file location when VS Code's URL handler is available.
 
-Geometry, style, crop, insertion, deletion, and arrangement operations save after completion. Text uses **Apply text**. Preview, Present, and GUI PDF export first save valid pending text drafts. If external edits changed a draft's original content, explicitly keep or discard that draft before continuing.
+Geometry, style, crop, insertion, deletion, and arrangement operations save after completion. The editor shows the change on the slide while that save is in flight, and puts the slide back if the save is refused. The slide stays painted during the save, and the inspector keeps its scroll position. An unchanged photo is read again only after its file changes. Text uses **Apply text**. Preview, Present, and GUI PDF export first save valid pending text drafts. If external edits changed a draft's original content, explicitly keep or discard that draft before continuing.
 
 External file edits trigger a source conflict. Save the external edit, choose **Reload source**, and review any retained text drafts. Undo/redo is kept in the running server, survives browser refresh, and resets after a server restart or external source change. Each application has its own editing history; use Git checkpoints for durable versions.
 

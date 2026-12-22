@@ -61,6 +61,19 @@ export function readEditOptions(raw,kind) {
  return {options,errors}
 }
 
+// Inline styles for an object's text options, shared by the renderer and the editor's instant preview.
+export function textStyleCSS(saved) {
+ const styles=[]
+ if(saved.font)styles.push(`font-size:${saved.font}px`)
+ if(saved.font_family)styles.push(`font-family:${fontFamilyCSS(saved.font_family)}`)
+ if(saved.bold!=null)styles.push(`font-weight:${saved.bold?700:400}`)
+ if(saved.italic!=null)styles.push(`font-style:${saved.italic?'italic':'normal'}`)
+ if(saved.underline!=null||saved.strike!=null)styles.push(`text-decoration-line:${[saved.underline?'underline':'',saved.strike?'line-through':''].filter(Boolean).join(' ')||'none'}`)
+ if(saved.color)styles.push(`color:${saved.color}`)
+ if(saved.align)styles.push(`text-align:${saved.align}`)
+ return styles
+}
+
 // Font families are strings in CSS, except its generic-family keywords.
 export function fontFamilyCSS(stack) {
  const generic=new Set(['serif','sans-serif','monospace','cursive','fantasy','system-ui','ui-serif','ui-sans-serif','ui-monospace','ui-rounded','emoji','math','fangsong'])

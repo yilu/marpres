@@ -1,15 +1,24 @@
 import container from 'markdown-it-container'
 import { normalizeContainerFences } from './source-syntax.mjs'
 import marpitPlugin from '@marp-team/marpit/plugin.js'
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { imageSize } from 'image-size'
-import { readEditOptions, fontFamilyCSS } from './edit-options.mjs'
+import { readEditOptions, textStyleCSS } from './edit-options.mjs'
 import { renderShapeSVG } from './shapes.mjs'
 import { paletteVariables } from './design-system.mjs'
 
 const names = ['panel','col','figure','box','caption','ref','top','bottom','footer','shape']
 const esc = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+// Every edit re-renders the deck, so a photo is decoded again only after its file changes.
+const knownImageSizes = new Map()
+const localImageSize = path => {
+  const {mtimeMs,ctimeMs,size:bytes}=statSync(path),known=knownImageSizes.get(path)
+  if(known&&known.mtimeMs===mtimeMs&&known.ctimeMs===ctimeMs&&known.bytes===bytes)return known.size
+  const size=imageSize(readFileSync(path))
+  knownImageSizes.set(path,{mtimeMs,ctimeMs,bytes,size})
+  return size
+}
 const range = value => { const m=/^(\d+)(?:-(\d+))?$/.exec(String(value)); return m ? [+m[1],+(m[2]||m[1])] : null }
 export function parseOptions(info) {
   const values={}
@@ -73,13 +82,7 @@ export default marpitPlugin((md, {baseDir=process.cwd(),onDiagnostic=()=>{}}={})
       if(opts.id) saved.id=opts.id
       if(saved.width)styles.push(`width:${saved.width}px`)
       if(saved.height)styles.push(`height:${saved.height}px`)
-      if(saved.font)styles.push(`font-size:${saved.font}px`)
-      if(saved.font_family)styles.push(`font-family:${fontFamilyCSS(saved.font_family)}`)
-      if(saved.bold!=null)styles.push(`font-weight:${saved.bold?700:400}`)
-      if(saved.italic!=null)styles.push(`font-style:${saved.italic?'italic':'normal'}`)
-      if(saved.underline!=null||saved.strike!=null)styles.push(`text-decoration-line:${[saved.underline?'underline':'',saved.strike?'line-through':''].filter(Boolean).join(' ')||'none'}`)
-      if(saved.color)styles.push(`color:${saved.color}`)
-      if(saved.align)styles.push(`text-align:${saved.align}`)
+      styles.push(...textStyleCSS(saved))
       if(saved.position==='absolute')styles.push('position:absolute;left:0;top:0')
       styles.push(`z-index:${100+(saved.layer??(saved.position==='absolute'&&type!=='figure'?1:0))}`)
       styles.push(`transform:translate(${saved.dx||0}px,${saved.dy||0}px)${type==='shape'?` rotate(${saved.rotate||0}deg)`:''}`)
@@ -101,7 +104,7 @@ export default marpitPlugin((md, {baseDir=process.cwd(),onDiagnostic=()=>{}}={})
           const img=images[0],src=img.attrGet('src'),opt=parseOptions(token.info)
           let size,crop=opt.crop?opt.crop.split(',').map(Number):[0,0,100,100]
           if(crop.length!==4||crop.some(n=>!Number.isFinite(n))||crop[0]<0||crop[1]<0||crop[2]<=0||crop[3]<=0||crop[0]+crop[2]>100||crop[1]+crop[3]>100) {report('invalid-crop','Crop must be left,top,width,height percentages within the source image.',token);crop=[0,0,100,100]}
-          try {size=imageSize(readFileSync(resolve(baseDir,decodeURIComponent(src))))} catch {report('image-dimensions',`Cannot read dimensions for '${src}'. Use a local image in figure blocks.`,token);size={width:1,height:1}}
+          try {size=localImageSize(resolve(baseDir,decodeURIComponent(src)))} catch {report('image-dimensions',`Cannot read dimensions for '${src}'. Use a local image in figure blocks.`,token);size={width:1,height:1}}
           const ratio=size.width*crop[2]/(size.height*crop[3]),meta=metadata(token,'figure',{crop},inheritedStage)
           meta.styles.push(`--crop-ratio:${ratio}`)
           const [l,t,w,h]=crop
