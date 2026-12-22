@@ -15,6 +15,12 @@ test('font/style/stage options are typed, safely quoted and limited by kind',()=
  assert.match(patchSource(changed,'words',{font_family:null,bold:null}),/id=words custom="keep me"/)
  for(const bad of [{font_family:'Arial; color:red'},{stage:1.5},{stage:-1},{bold:'true'},{stroke:'url(x)'},{color:'red;display:none'}])assert.throws(()=>normalizeEditPatch(bad,'box'))
  assert.throws(()=>normalizeEditPatch({font_family:'Arial'},'figure'))
+ assert.equal(normalizeEditPatch({rotate:-12.5},'box').rotate,-12.5)
+ assert.equal(normalizeEditPatch({rotate:90},'figure').rotate,90)
+ assert.equal(normalizeEditPatch({rotate:0},'caption').rotate,0)
+ assert.match(patchSource(text,'words',{rotate:15}),/rotate=15/)
+ assert.throws(()=>normalizeEditPatch({rotate:15},'panel'),/rotate is only supported/)
+ assert.throws(()=>normalizeEditPatch({rotate:361},'box'))
 })
 test('leaf content replacement preserves enclosing source and CRLF; nesting cannot be flattened',()=>{
  const changed=replaceContent(text,'words','New *text* and <u>underline</u>.')

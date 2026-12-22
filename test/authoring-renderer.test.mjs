@@ -57,6 +57,16 @@ test('invalid authoring values are diagnosed without injecting CSS or invalid sh
   assert.doesNotMatch(html,/data-stage="-1"/)
 })
 
+test('text and figures rotate about the translated frame',()=>{
+  const {html,diagnostics}=render('::: box id=label rotate=-12 dx=40 dy=80 width=200\nTurned\n:::\n::: caption id=note rotate=0\nStill upright\n:::\n::: figure id=photo rotate=33 width=120 dx=10 dy=20\n![photo](test/fixtures/square.svg)\n:::')
+  assert.deepEqual(diagnostics,[])
+  assert.match(html,/data-edit-id="label"[^>]*style="[^"]*transform:translate\(40px,80px\) rotate\(-12deg\)/)
+  assert.match(html,/data-edit-id="note"[^>]*style="[^"]*transform:translate\(0px,0px\)"/)
+  assert.match(html,/data-edit-id="photo"[^>]*style="[^"]*transform:translate\(10px,20px\) rotate\(33deg\)/)
+  assert.equal(options(html,'label').rotate,-12)
+  assert.equal(options(html,'photo').rotate,33)
+})
+
 test('inserted text can be slide-positioned while normal text remains in flow',()=>{
   const {html,diagnostics}=render('::: box id=absolute position=absolute dx=480 dy=280 width=360\nInserted text.\n:::\n::: box id=flow\nFlow text.\n:::')
   assert.deepEqual(diagnostics,[])

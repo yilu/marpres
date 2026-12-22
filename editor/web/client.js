@@ -26,6 +26,7 @@ const currentSection = () => currentSlide()?.querySelector('foreignObject > sect
 const editable = () => !state.presenting && !state.busy && !state.conflict && !state.invalid && !state.cropping && state.selected
 const sourceObject = object => state.deck?.objects?.find(item => item.id === object?.dataset.editId)
 const isText = object => ['box', 'caption', 'ref'].includes(object?.dataset.editKind)
+const canRotate = object => ['shape', 'figure', 'box', 'caption', 'ref'].includes(object?.dataset.editKind)
 const canMutate = () => !state.presenting && !!state.deck && !state.busy && !state.conflict && !state.invalid && !state.gesture && !state.nudge && !state.cropping
 const textStyleKeys = ['font_family', 'bold', 'italic', 'underline', 'strike', 'color', 'align']
 const shapeStyleKeys = ['rotate', 'stroke', 'stroke_width', 'fill']
@@ -358,6 +359,14 @@ function stageRect(element) {
   return { left: (rect.left - stage.left) / state.scale, top: (rect.top - stage.top) / state.scale, width: rect.width / state.scale, height: rect.height / state.scale }
 }
 
+function unrotatedFrameRect(frame) {
+  const box = stageRect(frame)
+  if (!Number(optionsOf(frame.closest('[data-edit-options]')).rotate ?? 0)) return box
+  const width = frame.offsetWidth
+  const height = frame.offsetHeight
+  return { left: box.left + box.width / 2 - width / 2, top: box.top + box.height / 2 - height / 2, width, height }
+}
+
 function drawGuides() {
   ui.guides.dataset.mode = ui.grid.value
   ui.guides.replaceChildren()
@@ -403,7 +412,7 @@ function setSelection(objects) {
     target: state.invalid || state.presenting ? null : selected.length > 1 ? selected.map(frameOf) : frameOf(object) ?? null,
     keepRatio: figure,
     resizable: selected.length < 2,
-    rotatable: selected.length === 1 && object?.dataset.editKind === 'shape',
+    rotatable: selected.length === 1 && canRotate(object),
     renderDirections: figure ? ['nw', 'ne', 'sw', 'se'] : ['nw', 'n', 'ne', 'w', 'e', 'sw', 's', 'se']
   })
   ui.empty.hidden = !!object
@@ -515,18 +524,21 @@ function refreshInspector() {
   const free = isFree(object), panel = owningPanel(object)
   const parent = object.offsetParent, nestedOrigin = free && parent && parent !== currentSection() && currentSection()?.contains(parent)
   $('#position-mode').textContent = free ? `Free position · ${nestedOrigin ? 'parent box' : 'slide'}` : `Layout · ${panel ? `panel ${panel.dataset.panelIndex}` : 'content area'}`
-  $('#position-note').textContent = free ? `${shape ? 'Unrotated frame' : 'Frame'} coordinates from the ${nestedOrigin ? 'parent box’s' : 'slide’s'} top-left corner.` : 'Offsets from automatic placement. Moving keeps its place in the layout.'
+  $('#position-note').textContent = free ? `Unrotated frame coordinates from the ${nestedOrigin ? 'parent box’s' : 'slide’s'} top-left corner.` : 'Offsets from automatic placement. Moving keeps its place in the layout.'
   $('#position-x-label').textContent = free ? 'X' : 'Offset X'
   $('#position-y-label').textContent = free ? 'Y' : 'Offset Y'
   $('#reset-position').textContent = free ? `Move to ${nestedOrigin ? 'parent' : 'slide'} origin` : 'Reset layout offsets'
-  for (const [key, value] of Object.entries({ dx: options.dx ?? 0, dy: options.dy ?? 0, width: options.width ?? (shape ? frame.offsetWidth : rect.width), height: options.height ?? (shape ? frame.offsetHeight : rect.height), font })) {
+  const frameSized = shape || Number(options.rotate ?? 0) !== 0
+  for (const [key, value] of Object.entries({ dx: options.dx ?? 0, dy: options.dy ?? 0, width: options.width ?? (frameSized ? frame.offsetWidth : rect.width), height: options.height ?? (frameSized ? frame.offsetHeight : rect.height), font })) {
     ui.geometry.elements[key].value = typeof value === 'number' ? Math.round(value * 100) / 100 : value
   }
   $('#height-field').hidden = figure
+  $('#rotate-field').hidden = !(text || figure)
+  if (text || figure) ui.geometry.elements.rotate.value = Math.round((options.rotate ?? 0) * 100) / 100
   $('#font-field').hidden = !text
   $('#font-origin').textContent = options.font === undefined ? 'Inherited · px' : 'Override · px'
   $('#family-origin').textContent = options.font_family === undefined ? 'Inherited' : 'Override'
-  state.inspector = { font: ui.geometry.elements.font.value, styles: {}, geometry: Object.fromEntries(['dx', 'dy', 'width', 'height'].map(key => [key, ui.geometry.elements[key].value])) }
+  state.inspector = { font: ui.geometry.elements.font.value, styles: {}, geometry: Object.fromEntries(['dx', 'dy', 'width', 'height', ...(text || figure ? ['rotate'] : [])].map(key => [key, ui.geometry.elements[key].value])) }
   ui.styles.hidden = !text
   ui.content.hidden = !text
   if (text) {
@@ -554,14 +566,16 @@ function startGesture(event, resizing) {
   const frame = frameOf(object)
   const rect = stageRect(frame)
   const shape = object.dataset.editKind === 'shape'
-  state.gesture = { object, id: object.dataset.editId, dx: options.dx ?? 0, dy: options.dy ?? 0, rotate: options.rotate ?? 0, left: rect.left, top: rect.top, width: shape ? frame.offsetWidth : rect.width, height: shape ? frame.offsetHeight : rect.height, pointerStart: [event.clientX, event.clientY], patch: null }
+  const turned = Number(options.rotate ?? 0) !== 0
+  const frameSized = shape || turned
+  state.gesture = { object, id: object.dataset.editId, dx: options.dx ?? 0, dy: options.dy ?? 0, rotate: options.rotate ?? 0, left: rect.left, top: rect.top, width: frameSized ? frame.offsetWidth : rect.width, height: frameSized ? frame.offsetHeight : rect.height, pointerStart: [event.clientX, event.clientY], patch: null }
   state.alt = !!event.inputEvent?.altKey
   updateSnapping()
   updateHistory()
   updateControls()
   if (resizing) {
     event.set([state.gesture.width, state.gesture.height])
-    event.setOrigin(shape ? ['50%', '50%'] : ['0%', '0%'])
+    event.setOrigin(frameSized ? ['50%', '50%'] : ['0%', '0%'])
     event.dragStart?.set([0, 0])
   } else event.set([0, 0])
 }
@@ -586,7 +600,9 @@ function preview(patch, object = state.selected) {
   if (!object) return
   const options = optionsOf(object)
   if (patch.dx !== undefined || patch.dy !== undefined || patch.rotate !== undefined) {
-    object.style.transform = `translate(${patch.dx ?? options.dx ?? 0}px, ${patch.dy ?? options.dy ?? 0}px)${object.dataset.editKind === 'shape' ? ` rotate(${patch.rotate ?? options.rotate ?? 0}deg)` : ''}`
+    const angle = patch.rotate ?? options.rotate ?? 0
+    const turn = object.dataset.editKind === 'shape' || angle ? ` rotate(${angle}deg)` : ''
+    object.style.transform = `translate(${patch.dx ?? options.dx ?? 0}px, ${patch.dy ?? options.dy ?? 0}px)${turn}`
   }
   if (patch.width !== undefined) {
     object.style.width = `${patch.width}px`
@@ -614,7 +630,7 @@ const moveable = new Moveable(ui.stage, {
 const cropEditor = createCropEditor({
   stage: ui.stage,
   getScale: () => state.scale,
-  rectOf: stageRect,
+  rectOf: unrotatedFrameRect,
   onActiveChange(active) {
     state.cropping = active
     $('#crop-session').hidden = !active
@@ -636,7 +652,7 @@ const cropEditor = createCropEditor({
     preview({ width }, object)
     const image = frame.querySelector('img')
     Object.assign(image.style, { width: `${10000 / crop[2]}%`, height: `${10000 / crop[3]}%`, left: `${-100 * crop[0] / crop[2]}%`, top: `${-100 * crop[1] / crop[3]}%` })
-    const current = stageRect(frame)
+    const current = unrotatedFrameRect(frame)
     await save({ crop, width, height: null, dx: round((options.dx ?? 0) + rect.left - current.left), dy: round((options.dy ?? 0) + rect.top - current.top) }, object.dataset.editId)
   },
   onCancel(message = 'Crop cancelled') {
@@ -668,7 +684,7 @@ moveable.on('resize', event => {
   const gesture = state.gesture
   if (!gesture) return
   gesture.patch = { dx: gesture.dx, dy: gesture.dy, width: round(Math.max(1, event.width)), height: gesture.object.dataset.editKind === 'figure' ? null : round(Math.max(1, event.height)) }
-  if (gesture.object.dataset.editKind === 'shape') {
+  if (gesture.object.dataset.editKind === 'shape' || Number(gesture.rotate || 0) !== 0) {
     gesture.patch.dx = round(gesture.dx + event.drag.beforeTranslate[0])
     gesture.patch.dy = round(gesture.dy + event.drag.beforeTranslate[1])
     preview(gesture.patch, gesture.object)
@@ -686,7 +702,7 @@ moveable.on('resize', event => {
 })
 moveable.on('resizeEnd', finishGesture)
 moveable.on('rotateStart', event => {
-  if (!editable() || state.nudge || state.selected.dataset.editKind !== 'shape') return false
+  if (!editable() || state.nudge || !canRotate(state.selected)) return false
   const object = state.selected
   const options = optionsOf(object)
   state.gesture = { object, id: object.dataset.editId, patch: null }
@@ -754,8 +770,9 @@ ui.geometry.addEventListener('submit', event => {
   event.preventDefault()
   if (!editable()) return
   const patch = {}
-  for (const key of ['dx', 'dy', 'width', 'height']) {
+  for (const key of ['dx', 'dy', 'width', 'height', 'rotate']) {
     if (state.selected.dataset.editKind === 'figure' && key === 'height') continue
+    if (key === 'rotate' && state.inspector.geometry.rotate === undefined) continue
     const value = ui.geometry.elements[key].value
     if (value !== state.inspector.geometry[key]) patch[key] = value === '' ? null : Number(value)
   }

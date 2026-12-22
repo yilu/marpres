@@ -202,6 +202,7 @@ body:not(.presenting) #deck .deck-heading > h1:hover { outline: 1px dashed #9a83
 .format-toolbar { gap: 4px; margin: 7px 0; }
 .format-toolbar button { min-width: 27px; min-height: 27px; padding: 3px; border-color: transparent; background: #f5f2f9; }
 .field-pair { gap: 10px; margin-bottom: 9px; }
+#rotate-field { margin-bottom: 9px; }
 .button-row { margin-top: 6px; }
 .button-row button { font-size: 10px; }
 .alignment-grid { display: flex; justify-content: space-between; gap: 1px; margin-top: 8px; }
