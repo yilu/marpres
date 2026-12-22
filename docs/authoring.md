@@ -55,6 +55,20 @@ A second slide, with its own object ID.
 :::
 ```
 
+### Slide size
+
+Slides are 1280 × 720 (16:9) unless the front matter sets `size`:
+
+```markdown
+---
+marp: true
+theme: marpres
+size: 11x8.5in
+---
+```
+
+`size` accepts the presets `16:9` and `4:3` (960 × 720), or `WIDTHxHEIGHT` with no spaces in `px` (the default), `in`, `cm`, or `mm`. Physical units use 96 pixels per inch, so `11x8.5in` is a 1056 × 816 slide and its PDF pages print at 11 × 8.5 inches. Each side must be between 1 and 10000 pixels. Every slide in a deck shares the size. The editor canvas, thumbnails, alignment to **Slide**, the presenter, and HTML/PDF export all follow it, and positions such as `dx`, `dy`, and `width` stay in slide pixels.
+
 A top-level `---` separates slides. Close every container before the next separator. The first `#` heading becomes the slide title; a `##` heading immediately following it can act as a subtitle. Standard Markdown paragraphs, lists, links, tables, code, and math still render.
 
 In the visual editor, double-click the slide title to focus the **Title** field above the canvas, or edit that field directly. Press **Enter** to save or **Escape** to cancel. The field accepts inline Markdown and math; title edits support Undo. Use **Theme** to adjust title fonts and positions throughout the deck.
@@ -231,7 +245,7 @@ Crop figures require local PNG, JPEG, SVG, GIF, or WebP files. Ordinary Markdown
 
 ## Layout offsets and free placement
 
-Marpres uses a 1280 × 720 slide canvas. `dx` and `dy` are slide-pixel adjustments, with positive X moving right and positive Y moving down.
+Marpres uses a 1280 × 720 slide canvas unless the deck sets a [slide size](#slide-size). `dx` and `dy` are slide-pixel adjustments, with positive X moving right and positive Y moving down.
 
 | Object | Coordinate meaning |
 | --- | --- |

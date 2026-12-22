@@ -1,10 +1,10 @@
-import { hitStroke } from './geometry.mjs'
+import { hitStroke, slideSize } from './geometry.mjs'
 
 export const tools = ['arrow','hand','laser','spotlight','pen','highlighter','eraser']
 export const contextualActions = new Set(['pointer','drawing','stroke','erase','advance','undo','redo','clear'])
 const colorOK = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
 const pointOK = p => p && Number.isFinite(p.x) && Number.isFinite(p.y)
-const clampPoint = p => ({x:Math.max(0,Math.min(1280,p.x)),y:Math.max(0,Math.min(720,p.y))})
+const clampPoint = p => ({x:Math.max(0,Math.min(slideSize.width,p.x)),y:Math.max(0,Math.min(slideSize.height,p.y))})
 const stages = (slides,page) => slides[page]?.stages?.length ? slides[page].stages : [0]
 export const inkKey = state => state.board ? 'board' : `slide:${state.page}`
 export const currentInk = state => state.ink[inkKey(state)] || []

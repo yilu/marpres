@@ -1,4 +1,5 @@
 import { initialState, reducePresentation, nextPosition, currentInk, inkKey, elapsedTime, publicState, restoreState, contextualActions } from './model.mjs'
+import { setSlideSize } from './geometry.mjs'
 import { SlideView } from './view.js'
 import { createOverlay } from './overlay.js'
 import { setupPresenterLayout } from './layout.js'
@@ -240,6 +241,7 @@ async function start() {
 $('#retry').addEventListener('click',()=>location.reload())
 try {
   deck=await fetchSnapshot()
+  setSlideSize(deck.size)
   if(presenter) {
     if(!navigator.locks)throw new Error('Presenter mode requires a browser with Web Locks support. Open the editor in current Chrome.')
     navigator.locks.request(`marpres-controller:${id}`,{ifAvailable:true},async lock=>{

@@ -257,6 +257,10 @@ async function render(data, selectedId) {
   state.selected = null
   state.selection = []
   state.deck = data
+  const { width: slideWidth, height: slideHeight } = slideSize()
+  document.documentElement.style.setProperty('--slide-width', `${slideWidth}px`)
+  document.documentElement.style.setProperty('--slide-height', `${slideHeight}px`)
+  document.documentElement.style.setProperty('--slide-aspect', `${slideWidth} / ${slideHeight}`)
   if (data.selectedSlide) insertionPage = -1
   // Successful content saves retire their drafts; other mutations preserve them.
   for (const source of data.objects ?? []) {
@@ -337,15 +341,20 @@ function applyStage() {
   moveable.updateRect()
 }
 
+function slideSize() {
+  return state.deck?.size ?? { width: 1280, height: 720 }
+}
+
 function fitSlide() {
   const padding = parseFloat(getComputedStyle(ui.workspace).paddingLeft) * 2
-  const fit = Math.max(0.05, Math.min((ui.workspace.clientWidth - padding) / 1280, (ui.workspace.clientHeight - padding) / 720))
+  const { width, height } = slideSize()
+  const fit = Math.max(0.05, Math.min((ui.workspace.clientWidth - padding) / width, (ui.workspace.clientHeight - padding) / height))
   state.scale = state.presenting || state.zoom === 'fit' ? fit : Number(state.zoom) / 100
   $('#zoom-level').value = String(state.zoom)
   $('#zoom-level option[value="fit"]').textContent = state.zoom === 'fit' ? `Fit · ${Math.round(state.scale * 100)}%` : 'Fit'
   $('#zoom-fit').classList.toggle('is-active', state.zoom === 'fit')
-  ui.shell.style.width = `${1280 * state.scale}px`
-  ui.shell.style.height = `${720 * state.scale}px`
+  ui.shell.style.width = `${width * state.scale}px`
+  ui.shell.style.height = `${height * state.scale}px`
   ui.stage.style.transform = `scale(${state.scale})`
   moveable.zoom = 1 / state.scale
   moveable.updateRect()
@@ -385,8 +394,9 @@ function updateSnapping() {
     return Math.abs(rect.left + rect.width / 2 - bounds.left - bounds.width / 2) < 450 && Math.abs(rect.top + rect.height / 2 - bounds.top - bounds.height / 2) < 300
   })
   moveable.elementGuidelines = [...(panel ? [panel] : []), ...nearby]
-  moveable.verticalGuidelines = [0, 640, 1280]
-  moveable.horizontalGuidelines = [0, 360, 720]
+  const { width, height } = slideSize()
+  moveable.verticalGuidelines = [0, width / 2, width]
+  moveable.horizontalGuidelines = [0, height / 2, height]
 }
 
 function setSelection(objects) {
@@ -1032,7 +1042,7 @@ function refreshNavigator(sources) {
   fitThumbnails()
 }
 function fitThumbnails() {
-  for (const preview of document.querySelectorAll('.slide-thumbnail')) preview.querySelector('.thumbnail-art').style.transform = `scale(${preview.clientWidth / 1280})`
+  for (const preview of document.querySelectorAll('.slide-thumbnail')) preview.querySelector('.thumbnail-art').style.transform = `scale(${preview.clientWidth / slideSize().width})`
 }
 function refreshNavigatorSelection() {
   for (const button of document.querySelectorAll('.slide-item')) button.setAttribute('aria-selected', String(Number(button.dataset.slide) === state.page + 1))
@@ -1149,7 +1159,7 @@ function alignSelection(direction) {
   const selected = state.selection
   let bounds
   const target = $('#align-target').value
-  if (target === 'slide') bounds = { left: 0, top: 0, width: 1280, height: 720 }
+  if (target === 'slide') bounds = { left: 0, top: 0, ...slideSize() }
   else if (target === 'selection' && multiple()) bounds = selectionBounds(selected)
   else if (target === 'panel' && commonPanel()) bounds = stageRect(commonPanel())
   else if (target === 'content') bounds = stageRect(currentSlide().querySelector('.deck-content') ?? currentSection())

@@ -1,10 +1,14 @@
-export const SLIDE_WIDTH = 1280
-export const SLIDE_HEIGHT = 720
+/** The presented deck's slide size, in slide pixels. */
+export const slideSize = { width: 1280, height: 720 }
+
+export function setSlideSize(size) {
+  if (Number.isFinite(size?.width) && Number.isFinite(size?.height) && size.width > 0 && size.height > 0) Object.assign(slideSize, { width: size.width, height: size.height })
+}
 
 /** Slide-space points are numeric and remain inside the visible viewport. */
 export function boundPoint(point) {
   if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return null
-  return { x: Math.max(0, Math.min(SLIDE_WIDTH, point.x)), y: Math.max(0, Math.min(SLIDE_HEIGHT, point.y)) }
+  return { x: Math.max(0, Math.min(slideSize.width, point.x)), y: Math.max(0, Math.min(slideSize.height, point.y)) }
 }
 
 function segmentDistanceSquared(point, start, end) {

@@ -33,7 +33,7 @@ export async function exportDeckPDF(store,{hash}) {
     const page=await browser.newPage()
     await page.goto(pathToFileURL(html).href,{waitUntil:'load'})
     await preparePrintPage(page)
-    const buffer=await page.pdf({printBackground:true,preferCSSPageSize:true,width:'1280px',height:'720px',margin:{top:0,bottom:0,left:0,right:0}})
+    const buffer=await page.pdf({printBackground:true,preferCSSPageSize:true,width:`${deck.size.width}px`,height:`${deck.size.height}px`,margin:{top:0,bottom:0,left:0,right:0}})
     await store.guarded(snapshot.hash)
     return {buffer,filename}
   } finally {

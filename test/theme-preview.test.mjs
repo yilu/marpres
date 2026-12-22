@@ -31,7 +31,7 @@ test('theme preview renders proposed settings without changing source, history o
   const response = await post('/api/theme-preview', { hash: baseline.hash, theme: { title_size: 65, title_dx: 33, footer_dy: -12, page_number_dx: -24 }, css: 'section .layout-box { color: #123456; }' })
   assert.equal(response.status, 200)
   const preview = await response.json()
-  assert.deepEqual(Object.keys(preview).sort(), ['css', 'diagnostics', 'hash', 'html'])
+  assert.deepEqual(Object.keys(preview).sort(), ['css', 'diagnostics', 'hash', 'html', 'size'])
   assert.equal(preview.hash, baseline.hash)
   assert.deepEqual(preview.diagnostics, [])
   assert.match(preview.css, /--deck-title-size:\s*65px/)

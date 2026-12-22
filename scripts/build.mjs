@@ -13,6 +13,6 @@ try {
  const page=await browser.newPage()
  await page.goto(`file://${html}`,{waitUntil:'networkidle'})
  await preparePrintPage(page)
- await page.pdf({path:pdf,printBackground:true,preferCSSPageSize:true,width:'1280px',height:'720px',margin:{top:0,bottom:0,left:0,right:0}})
+ await page.pdf({path:pdf,printBackground:true,preferCSSPageSize:true,width:`${deck.size.width}px`,height:`${deck.size.height}px`,margin:{top:0,bottom:0,left:0,right:0}})
 } finally {await browser.close()}
 console.log(`Built ${html}\nBuilt ${pdf}`)

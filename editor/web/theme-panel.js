@@ -34,7 +34,7 @@ export function createThemePanel({ getDeck, canMutate, mutate }) {
         <aside id="theme-preview" aria-label="Live theme preview" hidden>
           <div class="theme-preview-heading"><strong>Live preview</strong><select id="theme-preview-slide" aria-label="Preview slide"></select></div>
           <div class="theme-preview-stage"><div id="theme-preview-viewport"><iframe id="theme-preview-frame" title="Live slide preview" sandbox="" tabindex="-1"></iframe></div></div>
-          <div class="theme-preview-caption"><span id="theme-preview-status" role="status">Current slide</span><span>16:9 · All reveals</span></div>
+          <div class="theme-preview-caption"><span id="theme-preview-status" role="status">Current slide</span><span id="theme-preview-size">16:9 · All reveals</span></div>
           <p id="theme-preview-error" role="alert" hidden></p>
           <p class="theme-preview-unsaved">Preview only — your deck changes when you choose Apply.</p>
         </aside>
@@ -163,8 +163,9 @@ export function createThemePanel({ getDeck, canMutate, mutate }) {
     pending = null
     preview.removeAttribute('aria-busy')
   }
+  function slideSize() { return getDeck()?.size ?? { name: '16:9', width: 1280, height: 720 } }
   function fitPreview() {
-    const scale = previewViewport.clientWidth / 1280
+    const scale = previewViewport.clientWidth / slideSize().width
     previewFrame.style.transform = `scale(${scale})`
   }
   function paintPreview(rendered) {
@@ -172,10 +173,13 @@ export function createThemePanel({ getDeck, canMutate, mutate }) {
     // CSS and authored HTML stay inside an opaque-origin, scriptless iframe.
     // Retain all SVG siblings so slide-specific nth-of-type CSS stays correct.
     const css = String(rendered.css ?? '').replace(/</g, '\\3c ')
-    const frameCSS = `html,body{margin:0!important;padding:0!important;width:1280px!important;height:720px!important;overflow:hidden!important;background:transparent}.marpit{margin:0!important;padding:0!important;width:1280px!important;height:720px!important}.marpit>svg{display:none!important;width:1280px!important;height:720px!important;margin:0!important;padding:0!important}.marpit>svg:nth-of-type(${slide}){display:block!important}`
+    const { width, height } = rendered.size ?? slideSize()
+    const box = `width:${width}px!important;height:${height}px!important`
+    const frameCSS = `html,body{margin:0!important;padding:0!important;${box};overflow:hidden!important;background:transparent}.marpit{margin:0!important;padding:0!important;${box}}.marpit>svg{display:none!important;${box};margin:0!important;padding:0!important}.marpit>svg:nth-of-type(${slide}){display:block!important}`
     previewFrame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob: http: https:; style-src 'unsafe-inline' http: https:; font-src data: http: https:; base-uri 'none'; form-action 'none'"><style>${css}\n${frameCSS}</style></head><body>${rendered.html ?? ''}</body></html>`
     previewFrame.dataset.sourceHash = rendered.hash ?? baseHash
     previewFrame.dataset.previewVersion = String(version)
+    dialog.querySelector('#theme-preview-size').textContent = `${(rendered.size ?? slideSize()).name} · All reveals`
     fitPreview()
   }
   function previewProblem(message) {

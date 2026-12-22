@@ -77,7 +77,7 @@ export class PresentationStore {
       const slides = mapping.slides.map(({ slide, title }, index) => ({ slide, title, stages: sections[index].stages }))
       const id = randomUUID()
       const key = randomBytes(32).toString('hex')
-      const audience = freeze({ id, title: slides[0]?.title ?? 'Presentation', html: rendered.html.replace(/<!--[\s\S]*?-->/g, ''), css: rendered.css, hash: current.hash, startSlide: slide, slides })
+      const audience = freeze({ id, title: slides[0]?.title ?? 'Presentation', html: rendered.html.replace(/<!--[\s\S]*?-->/g, ''), css: rendered.css, size: rendered.size, hash: current.hash, startSlide: slide, slides })
       this.sessions.set(id, { key, audience, presenter: freeze({ ...audience, notes }) })
       return { id, presenterUrl: `/presenter?session=${id}#key=${key}`, audienceUrl: `/audience?session=${id}` }
     })

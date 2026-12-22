@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, join } from 'node:path'
 import { imageSize } from 'image-size'
 import { SourceError, insertAuthoredBlock } from './source-store.mjs'
+import { DEFAULT_SLIDE_SIZE, deckSlideSize } from '../engine/slide-size.mjs'
 
 export { exportDeckPDF } from '../scripts/export.mjs'
 
@@ -31,7 +32,9 @@ export async function importImage(store,{hash,slide,name,data,panel}) {
     const round=value=>Number(value.toFixed(4))
     const width=round(Math.min(500,400*image.width/image.height))
     const height=width*image.height/image.width
-    const dx=round((1280-width)/2),dy=round((720-height)/2)
+    let slideSize=DEFAULT_SLIDE_SIZE
+    try{slideSize=deckSlideSize(source)}catch{}
+    const dx=round((slideSize.width-width)/2),dy=round((slideSize.height-height)/2)
     const digest=createHash('sha256').update(image.bytes).digest('hex')
     const asset=`figures/imported/${digest}.${image.extension}`
     const alt=basename(name).replace(/[\r\n\u0000-\u001f]/g,' ').replace(/[\\[\]]/g,'\\$&')

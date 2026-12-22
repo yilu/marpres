@@ -1,4 +1,4 @@
-import { boundPoint, SLIDE_WIDTH, SLIDE_HEIGHT } from './geometry.mjs'
+import { boundPoint, slideSize } from './geometry.mjs'
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
 const TOOLS = new Set(['arrow', 'hand', 'laser', 'spotlight', 'pen', 'highlighter', 'eraser'])
@@ -17,7 +17,7 @@ export function createOverlay({ host, onAction = () => {} }) {
     return element
   }
   const svg = svgElement('svg', {
-    'data-presenter-overlay': '', viewBox: `0 0 ${SLIDE_WIDTH} ${SLIDE_HEIGHT}`,
+    'data-presenter-overlay': '', viewBox: `0 0 ${slideSize.width} ${slideSize.height}`,
     preserveAspectRatio: 'none', 'aria-hidden': 'true', focusable: 'false',
   })
   // All overlay styles are scoped here so it can be mounted in either window.
@@ -40,14 +40,14 @@ export function createOverlay({ host, onAction = () => {} }) {
   // Continuous falloff avoids the visible rings of stacked translucent disks.
   const laserGlow = laserGradient('laser-glow', [[0,.42],[.12,.34],[.26,.21],[.46,.085],[.7,.022],[1,0]])
   const laserCore = laserGradient('laser-core', [[0,1,true],[.16,1,true],[.4,1],[.65,.92],[.84,.4],[1,0]])
-  const mask = svgElement('mask', { id: `${uid}-spotlight`, maskUnits: 'userSpaceOnUse', x: 0, y: 0, width: SLIDE_WIDTH, height: SLIDE_HEIGHT })
-  mask.append(svgElement('rect', { width: SLIDE_WIDTH, height: SLIDE_HEIGHT, fill: 'white' }))
+  const mask = svgElement('mask', { id: `${uid}-spotlight`, maskUnits: 'userSpaceOnUse', x: 0, y: 0, width: slideSize.width, height: slideSize.height })
+  mask.append(svgElement('rect', { width: slideSize.width, height: slideSize.height, fill: 'white' }))
   const hole = svgElement('circle', { r: 104, fill: 'black' })
   mask.append(hole)
   defs.append(mask)
   const inkLayer = svgElement('g', { 'data-layer': 'strokes', 'pointer-events': 'none' })
   const drawingLayer = svgElement('g', { 'data-layer': 'drawing', 'pointer-events': 'none' })
-  const shade = svgElement('rect', { 'data-layer': 'spotlight', width: SLIDE_WIDTH, height: SLIDE_HEIGHT, fill: '#050911', 'fill-opacity': '.64', mask: `url(#${uid}-spotlight)`, 'pointer-events': 'none', visibility: 'hidden' })
+  const shade = svgElement('rect', { 'data-layer': 'spotlight', width: slideSize.width, height: slideSize.height, fill: '#050911', 'fill-opacity': '.64', mask: `url(#${uid}-spotlight)`, 'pointer-events': 'none', visibility: 'hidden' })
   const pointerLayer = svgElement('g', { 'data-layer': 'pointer', 'pointer-events': 'none' })
   svg.append(defs, inkLayer, drawingLayer, shade, pointerLayer)
   host.append(svg)
@@ -142,7 +142,7 @@ export function createOverlay({ host, onAction = () => {} }) {
   function eventPoint(event) {
     const rect = svg.getBoundingClientRect()
     if (!(rect.width > 0) || !(rect.height > 0)) return null
-    return boundPoint({ x: (event.clientX - rect.left) * SLIDE_WIDTH / rect.width, y: (event.clientY - rect.top) * SLIDE_HEIGHT / rect.height })
+    return boundPoint({ x: (event.clientX - rect.left) * slideSize.width / rect.width, y: (event.clientY - rect.top) * slideSize.height / rect.height })
   }
   function publishPointer(point) {
     state.pointer = point

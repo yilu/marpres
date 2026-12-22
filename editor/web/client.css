@@ -18,9 +18,9 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .editor-main { display: flex; height: calc(100% - 58px); }
 #workspace { flex: 1; min-width: 0; overflow: auto; padding: 30px; display: grid; place-items: center; outline: none; }
 #slide-shell { position: relative; flex: none; box-shadow: 0 8px 35px #24334525; background: white; }
-#stage { position: absolute; top: 0; left: 0; width: 1280px; height: 720px; transform-origin: top left; }
-#deck, #deck > .marpit { width: 1280px; height: 720px; margin: 0; padding: 0; }
-#deck > .marpit > svg { display: none; width: 1280px !important; height: 720px !important; margin: 0 !important; }
+#stage { position: absolute; top: 0; left: 0; width: var(--slide-width, 1280px); height: var(--slide-height, 720px); transform-origin: top left; }
+#deck, #deck > .marpit { width: var(--slide-width, 1280px); height: var(--slide-height, 720px); margin: 0; padding: 0; }
+#deck > .marpit > svg { display: none; width: var(--slide-width, 1280px) !important; height: var(--slide-height, 720px) !important; margin: 0 !important; }
 #deck > .marpit > svg.current-slide { display: block; }
 #deck .editable-object { cursor: move; }
 #deck .editable-object.is-selected { outline: none; }
@@ -152,9 +152,9 @@ input[type='color'][data-mixed='true']::-webkit-color-swatch, .colour-fill-trigg
 #slide-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 12px; }
 .slide-item { display: block; width: 100%; padding: 5px; margin-bottom: 12px; border: 1px solid transparent; border-radius: 8px; background: transparent; text-align: left; }
 .slide-item[aria-selected='true'] { background: #eae5f6; border-color: #b8a5e8; }
-.slide-thumbnail { position: relative; display: block; width: 100%; aspect-ratio: 16/9; overflow: hidden; border-radius: 3px; background: white; box-shadow: 0 1px 4px #1a153213; pointer-events: none; }
-.thumbnail-art { position: absolute; width: 1280px; height: 720px; transform-origin: top left; pointer-events: none; }
-.thumbnail-art .marpit, .thumbnail-art .marpit > svg { width: 1280px !important; height: 720px !important; margin: 0 !important; padding: 0 !important; }
+.slide-thumbnail { position: relative; display: block; width: 100%; aspect-ratio: var(--slide-aspect, 16 / 9); overflow: hidden; border-radius: 3px; background: white; box-shadow: 0 1px 4px #1a153213; pointer-events: none; }
+.thumbnail-art { position: absolute; width: var(--slide-width, 1280px); height: var(--slide-height, 720px); transform-origin: top left; pointer-events: none; }
+.thumbnail-art .marpit, .thumbnail-art .marpit > svg { width: var(--slide-width, 1280px) !important; height: var(--slide-height, 720px) !important; margin: 0 !important; padding: 0 !important; }
 .thumbnail-art .stage-hidden { visibility: visible !important; }
 .slide-caption { display: flex; gap: 6px; padding: 7px 1px 2px; font-size: 10px; color: #7b748b; }
 .slide-caption > span:first-child { min-width: 12px; font-variant-numeric: tabular-nums; }
@@ -326,8 +326,8 @@ body.presenting #source-pane { display: none !important; }
 .theme-preview-heading strong { color: #887793; font-size: 11px; font-weight: 600; white-space: nowrap; }
 #theme-preview-slide { max-width: 65%; font-size: 10px; padding: 5px 7px; border-color: #e3dcea; background: #fbf9fd; color: #8f7b9c; text-overflow: ellipsis; }
 .theme-preview-stage { display: flex; flex: 1; min-height: 0; align-items: center; }
-#theme-preview-viewport { position: relative; flex: none; width: 100%; aspect-ratio: 16/9; overflow: hidden; background: white; border-radius: 2px; box-shadow: 0 5px 18px #29143e17, 0 0 0 1px #39224908; }
-#theme-preview-frame { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: top left; border: 0; pointer-events: none; }
+#theme-preview-viewport { position: relative; flex: none; width: 100%; aspect-ratio: var(--slide-aspect, 16 / 9); overflow: hidden; background: white; border-radius: 2px; box-shadow: 0 5px 18px #29143e17, 0 0 0 1px #39224908; }
+#theme-preview-frame { position: absolute; left: 0; top: 0; width: var(--slide-width, 1280px); height: var(--slide-height, 720px); transform-origin: top left; border: 0; pointer-events: none; }
 .theme-preview-caption { flex: none; display: flex; justify-content: space-between; gap: 14px; margin-top: 16px; color: #ab9cb5; font-size: 9px; }
 #theme-preview-status { min-width: 0; }
 .theme-preview-caption > span:last-child { white-space: nowrap; }

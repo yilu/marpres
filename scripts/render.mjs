@@ -7,6 +7,7 @@ import layout from '../engine/layout.mjs'
 import { yaml } from '@marp-team/marpit/lib/markdown/directives/yaml.js'
 import { findDeckDesignBlock, getDeckDesign } from '../editor/theme-store.mjs'
 import { installStagePages,stagePageCSS } from './stages.mjs'
+import { DEFAULT_SLIDE_SIZE, deckSlideSize, slideSizeThemeMeta } from '../engine/slide-size.mjs'
 const themes=['marpres','nju-unofficial-v2'].map(name=>readFileSync(new URL(`../themes/${name}.css`,import.meta.url),'utf8'))
 const mime={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.svg':'image/svg+xml','.gif':'image/gif','.webp':'image/webp'}
 
@@ -38,8 +39,11 @@ export async function renderFile(file,options={}) {
 export async function renderSource(source,{baseDir=process.cwd(),draft=false,resolveAsset}={}) {
  const diagnostics=[], dependencies=[], assets=new Map()
  baseDir=resolve(baseDir)
+ let size=DEFAULT_SLIDE_SIZE
+ try {size=deckSlideSize(source)}
+ catch(error) {diagnostics.push({severity:'error',code:'invalid-size',message:error.message})}
  const marp=new Marp({html:true,inlineSVG:true}).use(layout,{baseDir,onDiagnostic:d=>diagnostics.push(d)})
- for(const theme of themes)marp.themeSet.add(theme)
+ for(const theme of themes)marp.themeSet.add(theme+slideSizeThemeMeta(size))
  try {
   if(findDeckDesignBlock(source)&&getDeckDesign(source).theme.show_page_numbers)enableManagedPageNumbers(marp,source)
  } catch(error) {
@@ -59,7 +63,7 @@ export async function renderSource(source,{baseDir=process.cwd(),draft=false,res
    }
    catch {diagnostics.push({severity:'error',code:'missing-asset',message:`Cannot read ${src}`});return all}
  })
- return {html,css,diagnostics,source,...(resolveAsset?{dependencies}:{}),hash:createHash('sha256').update(source).digest('hex'),draft}
+ return {html,css,diagnostics,source,size:{name:size.name,width:size.width,height:size.height},...(resolveAsset?{dependencies}:{}),hash:createHash('sha256').update(source).digest('hex'),draft}
 }
 export function documentHTML({html,css},title='Marpres') {
  // Store each image once in the portable file, then hydrate before stage cloning.

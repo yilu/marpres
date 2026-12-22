@@ -8,6 +8,6 @@ export function previewTheme(store, { hash, theme, css }, { resolveAsset } = {})
     const proposed = applyDeckDesign(snapshot.source, { theme, css })
     const rendered = await renderSource(proposed, { baseDir: dirname(store.file), draft: true, resolveAsset })
     await store.guarded(snapshot.hash)
-    return { html: rendered.html, css: rendered.css, diagnostics: rendered.diagnostics, hash: snapshot.hash }
+    return { html: rendered.html, css: rendered.css, size: rendered.size, diagnostics: rendered.diagnostics, hash: snapshot.hash }
   })
 }

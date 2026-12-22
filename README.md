@@ -77,7 +77,7 @@ Shift-click objects, or drag on empty canvas, to select several. **Arrange → A
 | Selected objects | The combined bounds of two or more selected objects |
 | Containing panel | The full shared panel, including its caption and reference tracks |
 | Content area | The slide's main content region |
-| Slide | The complete 1280 × 720 canvas |
+| Slide | The complete slide canvas (1280 × 720 unless the deck sets a `size`) |
 
 **Distribute** needs at least three objects. **Equal gaps** spaces their visible edges evenly; **Equal centres** spaces their centres evenly. Both preserve the first and last objects. Alignment and distribution apply once, and each group action has one undo step.
 
@@ -116,7 +116,7 @@ Reveals are cumulative: stage 0 appears first, followed by each used positive st
 
 ## Scope and compatibility
 
-Marpres currently provides a local, single-user editor and 16:9 HTML/PDF output. Editable PowerPoint/Keynote export, attached diagram connectors, and automatic collision avoidance are not implemented. Remote images can display in Markdown; crop figures require local image files.
+Marpres currently provides a local, single-user editor and HTML/PDF output at 16:9 or a custom slide size set with the `size` front-matter key. Editable PowerPoint/Keynote export, attached diagram connectors, and automatic collision avoidance are not implemented. Remote images can display in Markdown; crop figures require local image files.
 
 For two-screen talks, see the [presenter guide](docs/presenter.md). Add hidden Markdown notes with **Notes** in the editor. Resize the console's notes column with its divider, or hide notes/next preview to give the other card more room. Presentations use a fixed snapshot; live pointers, slide annotations, and the whiteboard do not change your deck or exports. Chrome normally requires one additional **Enter audience fullscreen** click after opening the audience. In Safari or when detection is unavailable, choose manual **Audience window** placement or explicit **Present here**; Start will not silently fullscreen the current display. Text, equations, and SVG remain vector-rendered; bitmap figures retain their source resolution.
 
