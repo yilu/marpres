@@ -38,6 +38,7 @@
     <symbol id="i-align-bottom" viewBox="0 0 24 24"><path d="M3 20h18M6 4h4v12H6Zm9 4h4v8h-4Z"/></symbol>
     <symbol id="i-distribute-h" viewBox="0 0 24 24"><path d="M3 3v18m18-18v18M6 7h2v10H6Zm5 0h2v10h-2Zm5 0h2v10h-2Z"/></symbol>
     <symbol id="i-distribute-v" viewBox="0 0 24 24"><path d="M3 3h18M3 21h18M7 6h10v2H7Zm0 5h10v2H7Zm0 5h10v2H7Z"/></symbol>
+    <symbol id="i-comment" viewBox="0 0 24 24"><path d="M5 6h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9l-4 3v-3H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/></symbol>
   </defs></svg>
   <header class="command-bar">
     <div class="brand-mark" aria-hidden="true"><img src="/brand-mark.svg" alt=""></div><div class="document-name"><strong id="deck-title">Marpres</strong><span>Presentation</span></div>
@@ -47,6 +48,7 @@
       <button id="insert-image" class="command" disabled><svg class="icon"><use href="#i-image"/></svg><span>Image</span></button><input id="image-file" type="file" accept="image/png,image/jpeg,image/svg+xml,image/gif,image/webp" hidden>
       <button id="shape-menu-toggle" class="command" aria-expanded="false" aria-controls="shape-gallery" disabled><svg class="icon"><use href="#i-shape"/></svg><span>Shape</span><span class="chevron">⌄</span></button>
     </div>
+    <div class="tool-group comment-tools"><button id="comment-mode" class="command" type="button" aria-pressed="false" title="Turn on comment mode, then click the slide to comment"><svg class="icon"><use href="#i-comment"/></svg><span id="comment-mode-label">Comment</span></button></div>
     <span class="command-spacer"></span>
     <button id="play" class="command" aria-label="Preview" title="Preview slides inside this editor · Escape returns to editing" disabled><svg class="icon"><use href="#i-preview"/></svg><span>Preview</span></button>
     <button id="present" class="command present-button" aria-label="Present" title="Open presenter console with notes and a separate audience window" disabled><svg class="icon"><use href="#i-play"/></svg><span>Present</span></button>

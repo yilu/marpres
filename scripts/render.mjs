@@ -7,6 +7,7 @@ import layout from '../engine/layout.mjs'
 import { yaml } from '@marp-team/marpit/lib/markdown/directives/yaml.js'
 import { findDeckDesignBlock, getDeckDesign } from '../editor/theme-store.mjs'
 import { installStagePages,stagePageCSS } from './stages.mjs'
+import { stripComments } from '../editor/comments.mjs'
 const themes=['marpres','nju-unofficial-v2'].map(name=>readFileSync(new URL(`../themes/${name}.css`,import.meta.url),'utf8'))
 const mime={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.svg':'image/svg+xml','.gif':'image/gif','.webp':'image/webp'}
 
@@ -45,7 +46,7 @@ export async function renderSource(source,{baseDir=process.cwd(),draft=false,res
  } catch(error) {
   diagnostics.push({severity:'error',code:'invalid-design',message:error.message})
  }
- let {html,css}=marp.render(source)
+ let {html,css}=marp.render(stripComments(source))
  html=html.replace(/(<img\b[^>]*\bsrc=")([^"]+)(")/g,(all,start,src,end)=>{
    if(/^(?:data:|https?:|\/\/)/.test(src))return all
    try {

@@ -4,6 +4,7 @@ import { createThemePanel } from './theme-panel.js'
 import { createNotesPanel } from './notes-panel.js'
 import { createLayersPanel } from './layers.js'
 import { createColourPicker } from './colour-picker.js'
+import { createComments } from './comments.js'
 
 const $ = selector => document.querySelector(selector)
 const ui = {
@@ -15,7 +16,8 @@ const ui = {
   stages: $('#stage-preview'), stagePrevious: $('#stage-previous'), stageNext: $('#stage-next'), insert: $('#insert-shape')
 }
 const requestedPage = Number.parseInt(new URLSearchParams(location.search).get('slide'), 10)
-const state = { deck: null, generation: 0, page: Number.isFinite(requestedPage) ? Math.max(0, requestedPage - 1) : 0, selected: null, scale: 1, busy: false, conflict: false, invalid: false, gesture: null, alt: false, nudge: null, stage: 'all', inspector: {}, cropping: false, selection: [], zoom: 'fit', presenting: false, presentation: null, space: false, panning: null }
+const state = { deck: null, generation: 0, page: Number.isFinite(requestedPage) ? Math.max(0, requestedPage - 1) : 0, selected: null, scale: 1, busy: false, conflict: false, invalid: false, gesture: null, alt: false, nudge: null, stage: 'all', inspector: {}, cropping: false, selection: [], zoom: 'fit', presenting: false, presentation: null, space: false, panning: null, commenting: false }
+let comments = { sync() {}, place() {}, syncButton() {}, stop() {}, pointerDown() { return false }, onKey() { return false } }
 const token = $('meta[name="editor-token"]').content
 const round = value => Math.round(value * 10000) / 10000
 const frameOf = object => object?.dataset.editKind === 'figure' ? object.querySelector('.figure-frame') ?? object : object
@@ -147,6 +149,7 @@ function updateControls() {
   ui.reload.disabled = state.cropping
   themePanel.sync(state.page)
   notesPanel.sync()
+  comments.syncButton()
   for (const element of ui.styles.querySelectorAll('input, select, button')) element.disabled = unavailable || multiple() && !textSelection()
   for (const element of ui.shape.querySelectorAll('input, button')) element.disabled = unavailable || multiple() && !shapeSelection()
   for (const element of document.querySelectorAll('#toolbar-crop, #delete-image, #delete-shape')) element.disabled = unavailable || multiple()
@@ -315,6 +318,7 @@ function showPage(index) {
   refreshNavigatorSelection()
   themePanel.sync(state.page)
   notesPanel.sync()
+  comments.sync()
 }
 
 function refreshStages() {
@@ -350,6 +354,7 @@ function fitSlide() {
   moveable.zoom = 1 / state.scale
   moveable.updateRect()
   cropEditor.refresh()
+  comments.place()
 }
 
 function stageRect(element) {
@@ -1226,6 +1231,7 @@ ui.workspace.addEventListener('pointerdown', event => {
     ui.workspace.classList.add('is-panning')
     return
   }
+  if (comments.pointerDown(event)) return
   if (event.button !== 0 || event.target.closest('.editable-object, .deck-heading > h1, .moveable-control-box, .crop-layer')) return
   if (!canMutate()) return
   event.preventDefault(); event.stopImmediatePropagation()
@@ -1356,6 +1362,7 @@ async function openPresenter() {
 }
 async function startPresentation() {
   if (!canMutate()) return
+  comments.stop({ silent: true })
   const position = editorPosition()
   if (!await savePendingDrafts()) return
   state.presentation = position
@@ -1414,6 +1421,7 @@ $('#presentation-next').addEventListener('click', () => advancePresentation(1))
 ui.workspace.addEventListener('pointermove', revealPresentationControls)
 ui.workspace.addEventListener('click', event => { if (state.presenting && event.button === 0) advancePresentation(1) })
 document.addEventListener('keydown', event => {
+  if (comments.onKey(event)) return
   if (state.presenting) {
     if (['Escape', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', ' ', 'PageDown', 'PageUp', 'Home', 'End'].includes(event.key)) {
       event.preventDefault(); event.stopImmediatePropagation()
@@ -1462,6 +1470,7 @@ const layersPanel = createLayersPanel({
   },
   saveEdits: batchPositions, report: status
 })
+comments = createComments({ state, canMutate, mutate, currentSection, report: status })
 const colourPicker = createColourPicker({
   getDeck: () => state.deck,
   getAppearance: () => {

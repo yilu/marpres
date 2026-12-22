@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { SourceStore, SourceError, mapSource } from './source-store.mjs'
 import { getDeckDesign, getSlideAppearances, applyDeckDesign, setSlideAppearance } from './theme-store.mjs'
 import { readNotes, patchNotes } from './notes.mjs'
+import { readComments, applyComment } from './comments.mjs'
 import { PresentationStore } from './presentation-store.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -71,11 +72,11 @@ export async function createDraftServer({ file, port = 3030, renderer, exporter,
     }
     const latest = await store.read()
     if (latest.hash !== lastRendered.hash) throw store.conflict()
-    let editingError = null, objects=[], slides=[], design
-    try { const mapping=mapSource(latest.source),notes=readNotes(latest.source),appearances=getSlideAppearances(latest.source,mapping);objects=mapping.objects.map(({id,kind,content,contentEditable,slide,line,endLine})=>({id,kind,content,contentEditable,slide,line:line+1,endLine}));slides=mapping.slides.map(({slide,title,startLine,endLine})=>({slide,title,startLine:startLine+1,endLine,appearance:appearances[slide-1],notes:notes[slide-1]})) } catch (error) { editingError = error.message }
+    let editingError = null, objects=[], slides=[], comments=[], design
+    try { const mapping=mapSource(latest.source),notes=readNotes(latest.source),appearances=getSlideAppearances(latest.source,mapping);objects=mapping.objects.map(({id,kind,content,contentEditable,slide,line,endLine})=>({id,kind,content,contentEditable,slide,line:line+1,endLine}));slides=mapping.slides.map(({slide,title,startLine,endLine})=>({slide,title,startLine:startLine+1,endLine,appearance:appearances[slide-1],notes:notes[slide-1]}));comments=readComments(latest.source) } catch (error) { editingError = error.message }
     try{design=getDeckDesign(latest.source)}catch(error){design=getDeckDesign('');editingError=editingError||error.message}
     const {dependencies,...renderedDeck}=lastRendered
-    return { ...renderedDeck, history: latest.history, editingError, objects, slides, sourcePath:store.file, design, capabilities:{panelInsertion:true,themePreview:true,masterPositions:true,titleTypography:true,presenter:true,notes:true} }
+    return { ...renderedDeck, history: latest.history, editingError, objects, slides, comments, sourcePath:store.file, design, capabilities:{panelInsertion:true,themePreview:true,masterPositions:true,titleTypography:true,presenter:true,notes:true,comments:true} }
   }
   const respond = (response, status, value, type = 'application/json; charset=utf-8', extraHeaders={}) => {
     response.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', ...extraHeaders })
@@ -100,7 +101,7 @@ export async function createDraftServer({ file, port = 3030, renderer, exporter,
         if (!validToken || origin !== `http://${request.headers.host}` || !request.headers['content-type']?.startsWith('application/json')) {
           throw new SourceError('Edits are accepted only from this local editor page.', 'FORBIDDEN', 403)
         }
-        const operation = { '/api/edit': 'edit', '/api/undo': 'undo', '/api/redo': 'redo', '/api/content':'content', '/api/insert':'insert', '/api/delete':'delete', '/api/slide':'slide', '/api/batch':'batch', '/api/image':'image', '/api/export':'export', '/api/theme':'theme', '/api/theme-preview':'theme-preview', '/api/appearance':'appearance', '/api/notes':'notes', '/api/presentation':'presentation' }[url.pathname]
+        const operation = { '/api/edit': 'edit', '/api/undo': 'undo', '/api/redo': 'redo', '/api/content':'content', '/api/insert':'insert', '/api/delete':'delete', '/api/slide':'slide', '/api/batch':'batch', '/api/image':'image', '/api/export':'export', '/api/theme':'theme', '/api/theme-preview':'theme-preview', '/api/appearance':'appearance', '/api/notes':'notes', '/api/comment':'comment', '/api/presentation':'presentation' }[url.pathname]
         if (!operation) throw new SourceError('Unknown endpoint.', 'NOT_FOUND', 404)
         const body = await jsonBody(request)
         if (!body || typeof body !== 'object' || Array.isArray(body)) throw new SourceError('Invalid edit request.')
@@ -120,7 +121,7 @@ export async function createDraftServer({ file, port = 3030, renderer, exporter,
           return
         }
         const result = await enqueue(async () => {
-          const mutation=operation==='notes'?await store.mutate(body.hash,source=>patchNotes(source,body.slide,body.notes)):operation==='image'?await (await import('./media.mjs')).importImage(store,body):operation==='theme'?await store.mutate(body.hash,source=>applyDeckDesign(source,{theme:body.theme,css:body.css})):operation==='appearance'?await store.mutate(body.hash,source=>setSlideAppearance(source,body.slide,body.appearance)):await store[operation](body)
+          const mutation=operation==='comment'?await store.mutate(body.hash,source=>applyComment(source,body)):operation==='notes'?await store.mutate(body.hash,source=>patchNotes(source,body.slide,body.notes)):operation==='image'?await (await import('./media.mjs')).importImage(store,body):operation==='theme'?await store.mutate(body.hash,source=>applyDeckDesign(source,{theme:body.theme,css:body.css})):operation==='appearance'?await store.mutate(body.hash,source=>setSlideAppearance(source,body.slide,body.appearance)):await store[operation](body)
           return {...await deck(), ...(mutation.selectedId?{selectedId:mutation.selectedId}:{}), ...(mutation.selectedSlide?{selectedSlide:mutation.selectedSlide}:{})}
         })
         respond(response, 200, result)

@@ -41,7 +41,7 @@ To open the visual editor:
 npm run dev
 ```
 
-Open **http://127.0.0.1:3030**. The editor opens [the demo](slides/demo.md), which demonstrates the layouts and editing features. Edits are saved directly to that file.
+Open **http://127.0.0.1:3030**. The editor opens [the demo](slides/demo.md), which demonstrates the layouts and editing features. Edits are saved directly to that file. **Comment** turns on comment mode: click the slide, write a note, and Enter posts it. Escape on a blank note discards it. Those comments stay in the Markdown and are left out of the presented and exported slides.
 
 To start your own presentation:
 

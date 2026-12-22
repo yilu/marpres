@@ -391,6 +391,12 @@ External file edits trigger a source conflict. Save the external edit, choose **
 
 The fine grid is a visual guide. Optional snapping uses object and layout guides. There is no automatic collision avoidance, semantic connector routing, direct rich-text editing inside the slide, or editable PowerPoint/Keynote export. See [compatibility](compatibility.md) for renderer boundaries and the [presenter guide](presenter.md) for two-screen talks.
 
+## Comments
+
+**Comment** in the editor toolbar turns on comment mode. Click anywhere on the current slide to start a note at that spot. Enter or the Comment button posts it. Escape, or Cancel on a blank note, leaves nothing in the deck. Comment mode stays on until you press Done or Escape with no note open. Pins show only while comment mode is on, and they are not part of the presented or exported slides.
+
+A posted comment is stored in the Markdown as an HTML comment, with the slide, the point in slide pixels, and the editable object under the click when there was one.
+
 ## Presenter mode and notes
 
 Use **Present** for talks on one or two screens. The console shows current/next previews, notes, a timer, pointer modes, and slide/whiteboard drawing tools. **Start presenting** places the audience on another display with permission, or shows the slide fullscreen on a single screen. **Swap displays** exchanges an established two-screen setup. Add hidden Markdown notes with **Notes** in the editor. See the [presenter guide](presenter.md) for setup, browser fullscreen limits, shortcuts, and recovery. **Preview** remains the quick rehearsal mode.

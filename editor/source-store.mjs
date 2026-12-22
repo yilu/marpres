@@ -5,6 +5,7 @@ import { resolve, dirname, basename, join } from 'node:path'
 import MarkdownIt from 'markdown-it'
 import { normalizeEditPatch } from '../engine/edit-options.mjs'
 import { sourceSeparatorLines } from '../engine/source-syntax.mjs'
+import { rewriteCopiedComments } from './comments.mjs'
 
 const kinds = new Set(['figure', 'box', 'caption', 'ref', 'shape'])
 const textKinds = new Set(['box', 'caption', 'ref'])
@@ -225,12 +226,13 @@ export function changeSlide(source,action,slide,{title}={}) {
   let selectedSlide=slide
   if(action==='add') {parts.splice(index+1,0,eol+'# '+(title||'New slide')+eol+eol);selectedSlide=slide+1}
   else if(action==='duplicate') {
-    const chunk=parts[index],chunkLines=chunk.split('\n'),blocks=mapSource(chunk).blocks
+    const chunk=parts[index],chunkLines=chunk.split('\n'),blocks=mapSource(chunk).blocks,idMap=new Map()
     for(const b of blocks)if(b.id) {
       const opt=b.options.find(o=>o.key==='id'),value=b.id+'-'+randomUUID().slice(0,6),q=opt.quote||(/\s/.test(value)?'"':'')
+      idMap.set(b.id,value)
       chunkLines[b.line]=chunkLines[b.line].slice(0,opt.start)+opt.prefix+q+value+q+chunkLines[b.line].slice(opt.end)
     }
-    parts.splice(index+1,0,chunkLines.join('\n'));selectedSlide=slide+1
+    parts.splice(index+1,0,rewriteCopiedComments(chunkLines.join('\n'),idMap));selectedSlide=slide+1
   } else if(action==='delete') {
     if(parts.length===1)throw new SourceError('The last slide cannot be deleted.')
     parts.splice(index,1);selectedSlide=Math.min(slide,parts.length)
